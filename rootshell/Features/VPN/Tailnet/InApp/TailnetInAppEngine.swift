@@ -169,6 +169,7 @@ final class TailnetInAppEngine {
         let mode = TailnetModeSettings.load()
         guard mode.effectiveMode == .rootshellOnly, mode.inAppEnabled else { return }
         Task { await updateShellProxy() }
+        if !mode.connectOnDemand { EmbeddedTailnets.shared.startAll() }
         prewarmIfNeeded(for: WindowStateManager.shared.pendingRestoration)
     }
 
@@ -199,6 +200,7 @@ final class TailnetInAppEngine {
             return // Turned off again before it finished starting.
         }
         await updateShellProxy()
+        EmbeddedTailnets.shared.startAll()
         TailnetLoginCoordinator.shared.watch()
     }
 
@@ -285,6 +287,7 @@ final class TailnetInAppEngine {
         stopCount += 1
         startTask?.cancel()
         resolveReadyWaiters(running: false)
+        await EmbeddedTailnets.shared.stopAll()
         guard isStarted else { return }
         Self.logger.info("Stopping in-app Tailscale")
         let started = ContinuousClock.now

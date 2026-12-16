@@ -708,7 +708,8 @@ struct ProfileRow: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                Text(profile.displayString)
+                let network = profile.embeddedTailnet.map { " · " + $0.displayName } ?? ""
+                Text(profile.displayString + network)
                     .font(.caption)
                     .foregroundColor(.secondary)
             }

@@ -80,18 +80,18 @@ class QuickConnectSuggestionProvider: ObservableObject {
 
         // Profile suggestions (highest priority)
         let profiles = profileManager.availableProfiles
-            .filter { !$0.isDeleted && (context == .connectionLauncher || $0.isSSHBased) }
+            .filter { !$0.isDeleted && (context == .connectionLauncher || ($0.isSSHBased && $0.sshConfig.tailnet == nil)) }
             .map { ProfileSuggestion(profile: $0) }
             .filter { searchText.isEmpty || $0.matches(searchText, mode: mode) }
-            .map { AnyQuickConnectSuggestion($0) }
+            .map { AnyQuickConnectSuggestion($0, tailnet: $0.profile.embeddedTailnet) }
         all.append(contentsOf: profiles)
 
         // History suggestions
         let history = historyManager.entries
-            .filter { context == .connectionLauncher || ($0.connectionProtocol != .vnc && $0.connectionProtocol != .kvm && $0.connectionProtocol != .local) }
+            .filter { context == .connectionLauncher || ($0.tailnet == nil && $0.connectionProtocol != .vnc && $0.connectionProtocol != .kvm && $0.connectionProtocol != .local) }
             .map { HistorySuggestion(entry: $0) }
             .filter { searchText.isEmpty || $0.matches(searchText, mode: mode) }
-            .map { AnyQuickConnectSuggestion($0) }
+            .map { AnyQuickConnectSuggestion($0, tailnet: $0.entry.tailnet) }
         all.append(contentsOf: history)
 
         // Local network (mDNS) suggestions
@@ -129,6 +129,7 @@ class QuickConnectSuggestionProvider: ObservableObject {
             let matchedEntry: SSHConnectionHistoryEntry?
             if host.kind == .ssh {
                 matchedEntry = historyManager.entries.first { entry in
+                    guard entry.tailnet == nil else { return false }
                     let entryHost = entry.host.lowercased()
                     let discoveredHost = host.hostname.lowercased()
                     let discoveredWithoutLocal = host.hostname.lowercased()
@@ -192,7 +193,8 @@ class QuickConnectSuggestionProvider: ObservableObject {
         // Dedupe by completionString (avoid duplicate connections)
         var seen = Set<String>()
         let deduped = sorted.filter { s in
-            let key = s.completionString.lowercased()
+            let completion = s.completionString.lowercased()
+            let key = s.tailnet?.scopedHost(completion) ?? completion
             if seen.contains(key) { return false }
             seen.insert(key)
             return true

@@ -18,6 +18,28 @@ final class VNCSessionPreferenceTests: XCTestCase {
     private typealias WindowConfig = SerializableConnectionConfig.VNCConfigSafe
 
     @MainActor
+    func testOverlappingTailnetsSurviveProfileAndWindowRestore() throws {
+        let selections: [EmbeddedTailnetID?] = [nil, .primary, .additional(UUID()), .additional(UUID())]
+        let configs = selections.map { VNCConnectionConfig(host: "server", tailnet: $0) }
+        XCTAssertEqual(Set(configs).count, selections.count)
+        let profiles = try JSONEncoder().encode(configs)
+        let decoded = try JSONDecoder().decode([VNCConnectionConfig].self, from: profiles)
+        XCTAssertEqual(decoded.map(\.tailnet), selections)
+        let state = try JSONEncoder().encode(decoded.map { WindowConfig(from: $0) })
+        let restored = try JSONDecoder().decode([WindowConfig].self, from: state)
+        XCTAssertEqual(restored.map { $0.toVNCConfig().tailnet }, selections)
+        let identities = selections.map { $0?.scopedHost("server") ?? "server" }
+        XCTAssertEqual(Set(identities).count, selections.count)
+    }
+
+    func testLegacyHostIsAutomaticAndUnknownRouteCannotBecomeAutomatic() throws {
+        let legacy = Data(#"{"host":"server"}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(VNCConnectionConfig.self, from: legacy).tailnet)
+        let unknown = Data(#"{"host":"server","tailnet":{"future":{}}}"#.utf8)
+        XCTAssertThrowsError(try JSONDecoder().decode(VNCConnectionConfig.self, from: unknown))
+    }
+
+    @MainActor
     func testStreamResolutionRoundTripsIndependentlyOfQualityAndWindowState() throws {
         for resolution in [VNCConnectionConfig.StreamResolution.half, .automatic, .original] {
             let config = VNCConnectionConfig(

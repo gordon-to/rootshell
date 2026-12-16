@@ -51,6 +51,7 @@ struct TailnetSettingsView: View {
             statusSection
             if !isWholeDevice {
                 inAppSection
+                EmbeddedTailnetSection(enabled: modeSettings.inAppEnabled)
             }
             deviceSection
             if isWholeDevice {
@@ -351,6 +352,9 @@ struct TailnetSettingsView: View {
                 ForEach(sshProfiles) { profile in
                     Text(profile.name).tag(UUID?.some(profile.id))
                 }
+                if let id = settings.sshEgressProfileID, !sshProfiles.contains(where: { $0.id == id }) {
+                    Text("Unavailable").tag(UUID?.some(id)).disabled(true)
+                }
             }
             .themedRow()
 
@@ -524,7 +528,7 @@ struct TailnetSettingsView: View {
     // MARK: - Helpers
 
     private var sshProfiles: [ConnectionProfile] {
-        profileManager.profiles.filter { !$0.isDeleted && ($0.connectionProtocol == .ssh || $0.connectionProtocol == .trzsz) }
+        profileManager.profiles.filter(\.isVPNEgressEligible)
     }
 
     /// Open sessions and how many are post-quantum; nil when none are open

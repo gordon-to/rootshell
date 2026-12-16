@@ -116,6 +116,7 @@ enum TSSHCallGateError: LocalizedError {
 struct TSSHTransportParams: Sendable {
     let host: String
     let port: Int
+    var tailnet: EmbeddedTailnetID? = nil
     let serverVersion: String
     let protoVersion: Int      // 0 = server predates ProtoVer
     let mode: String           // "KCP" or "QUIC"
@@ -251,13 +252,17 @@ actor TSSHCallGate {
     // MARK: - Transport lifecycle
 
     func connect(_ params: TSSHTransportParams, via proxyRef: TSSHTransportRef? = nil) async throws -> TSSHTransportRef {
+        if let tailnet = params.tailnet {
+            guard proxyRef == nil else { throw EmbeddedTailnetID.RouteConflict() }
+            _ = try await tailnet.resolve(params.host)
+        }
         #if !CHINA_BUILD
         // A resumed session skips the resolvers that start in-app Tailscale on
         // demand; bring it up before Go picks the UDP path. If a host that
         // requires the in-app engine (tailnet target or exit-node route) has no
         // tailnet route — whether Tailscale isn't running or the exit node is
         // unavailable — fail fast instead of falling back to an OS UDP dial.
-        if proxyRef == nil {
+        if params.tailnet == nil, proxyRef == nil {
             let tailnetIP = await TailnetDialer.route(params.host)
             if tailnetIP == nil,
                await TailnetDialer.blocksDirectFallback(for: params.host) {
@@ -273,6 +278,9 @@ actor TSSHCallGate {
         guard let config = IosbridgeNewTransportConfig() else {
             throw TSSHCallGateError.configCreationFailed
         }
+        #if !CHINA_BUILD
+        config.tailnetProfile = params.tailnet?.identifier ?? ""
+        #endif
         // IPv6 addresses must be wrapped in brackets for Go's net.JoinHostPort.
         config.host = params.host.contains(":") && !params.host.hasPrefix("[")
             ? "[\(params.host)]"

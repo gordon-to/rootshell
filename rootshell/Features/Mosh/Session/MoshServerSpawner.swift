@@ -341,6 +341,7 @@ final class MoshServerSpawner {
             isJumpHost: config.jumpHost != nil
         ))
 
+        try config.validateTailnetRoute()
         let port = config.port
 
         // Build authentication method
@@ -440,7 +441,7 @@ final class MoshServerSpawner {
         // Direct connection using pre-resolved IP
         let directChannel = try await MPTCPBootstrap.connectPlainChannel(
             host: resolvedHost,
-            port: port
+            port: port, tailnet: config.tailnet
         )
         var settings = SSHClientSettings(
             host: resolvedHost,
@@ -451,6 +452,7 @@ final class MoshServerSpawner {
             hostKeyValidator: SSHConnectionHelper.buildHostKeyValidator(
                 for: config.host,
                 port: port,
+                tailnet: config.tailnet,
                 onValidation: onHostKeyValidation
             )
         )
@@ -476,7 +478,7 @@ final class MoshServerSpawner {
     private func buildAuthMethod(for config: SSHConfig) async throws -> SSHAuthenticationMethod {
         var authMethod = config.authMethod
         if case .savedPassword = authMethod {
-            let connectionKey = "\(config.host):\(config.port):\(config.username)"
+            let connectionKey = config.connectionKey
             guard let password = try? KeychainManager.shared.loadSSHPassword(
                 connectionKey: connectionKey,
                 authRequirement: .none,

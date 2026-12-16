@@ -10,6 +10,7 @@ import Foundation
 /// Type-erased wrapper for QuickConnectSuggestion
 struct AnyQuickConnectSuggestion: QuickConnectSuggestion {
     private let _id: UUID
+    let tailnet: EmbeddedTailnetID?
     private let _sourceType: SuggestionSourceType
     private let _displayString: String
     private let _completionString: String
@@ -17,7 +18,8 @@ struct AnyQuickConnectSuggestion: QuickConnectSuggestion {
     private let _sortPriority: Int
     private let _matches: (String, MatchingMode) -> Bool
 
-    init<S: QuickConnectSuggestion>(_ suggestion: S) {
+    init<S: QuickConnectSuggestion>(_ suggestion: S, tailnet: EmbeddedTailnetID? = nil) {
+        self.tailnet = tailnet
         _id = suggestion.id
         _sourceType = suggestion.sourceType
         _displayString = suggestion.displayString

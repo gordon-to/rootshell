@@ -104,6 +104,12 @@ nonisolated final class GitSSHSubtransportContext: @unchecked Sendable {
             do {
                 // Resolve SSH credentials on MainActor
                 Self.logger.debug("Resolving SSH credentials...")
+                let tailnet: EmbeddedTailnetID?
+                if case .profile(let profile) = self.connectionOverride {
+                    tailnet = profile.tailnet
+                } else {
+                    tailnet = nil
+                }
                 let authMethod = try await Self.resolveAuthMethod(username: username, host: host, port: port, override: self.connectionOverride)
                 Self.logger.debug("SSH credentials resolved")
 
@@ -112,7 +118,7 @@ nonisolated final class GitSSHSubtransportContext: @unchecked Sendable {
                 // Validate host key against known hosts (non-interactive: auto-accept
                 // known hosts, reject unknown ones — user must SSH interactively first)
                 let hostKeyValidator = await SSHConnectionHelper.buildHostKeyValidator(
-                    for: host, port: port, label: "[Git]",
+                    for: host, port: port, tailnet: tailnet, label: "[Git]",
                     onValidation: { request in
                         // For git operations we can't prompt the user.
                         // Known hosts with matching keys are already accepted
@@ -205,13 +211,13 @@ nonisolated final class GitSSHSubtransportContext: @unchecked Sendable {
                     // through NWConnection so Tailscale's NAT/DERP path is
                     // set up before the first SYN (POSIX path is racy here).
                     let connectHost: String
-                    if let cgnatIP = await NetworkAddressUtils.resolveToCGNATIPv4(hostname: host) {
+                    if tailnet == nil, let cgnatIP = await NetworkAddressUtils.resolveToCGNATIPv4(hostname: host) {
                         connectHost = cgnatIP
                     } else {
                         connectHost = host
                     }
                     let directChannel = try await MPTCPBootstrap.connectPlainChannel(
-                        host: connectHost, port: port
+                        host: connectHost, port: port, tailnet: tailnet
                     )
                     var settings = SSHClientSettings(
                         host: connectHost,
@@ -436,6 +442,7 @@ nonisolated final class GitSSHSubtransportContext: @unchecked Sendable {
                 Self.logger.info("Using --password override for \(host)")
                 return .passwordBased(username: username, password: password)
             case .profile(let config):
+                try config.validateTailnetRoute()
                 // Use the profile's auth method but with the git remote's username.
                 // Git remotes specify their own username (e.g., "git" for GitHub),
                 // which must be used for SSH auth regardless of the profile's username.
@@ -450,6 +457,7 @@ nonisolated final class GitSSHSubtransportContext: @unchecked Sendable {
         //    that still says .key or .savedPassword.
         //    Match on host (case-insensitive) + port + username, direct only.
         let matchingProfile = ConnectionProfileManager.shared.profiles.first { profile in
+            profile.sshConfig.tailnet == nil &&
             profile.sshConfig.username.lowercased() == username.lowercased() &&
             profile.sshConfig.host.lowercased() == host.lowercased() &&
             profile.sshConfig.port == port &&
@@ -486,6 +494,7 @@ nonisolated final class GitSSHSubtransportContext: @unchecked Sendable {
         //    (no jump host). Any protocol (ssh, mosh, trzsz) records valid auth
         //    credentials for the underlying SSH transport that git will use.
         let historyEntry = SSHConnectionHistoryManager.shared.entries.first { entry in
+            entry.tailnet == nil &&
             entry.username.lowercased() == username.lowercased() &&
             entry.host.lowercased() == host.lowercased() &&
             entry.port == port &&

@@ -34,7 +34,7 @@ import Foundation
 /// from the record being replaced.
 struct HistoryExtensionPayload: Codable, Hashable, Sendable {
     /// Envelope schema version. Bump on every added member.
-    static let currentVersion = 6
+    static let currentVersion = 7
 
     /// Envelope version that introduced `multiplexerSessionName`. Writers below
     /// this predate the field, so their nil is a gap, not a clear.
@@ -51,12 +51,14 @@ struct HistoryExtensionPayload: Codable, Hashable, Sendable {
 
     /// Envelope version that introduced `extraJumpHops`. Same rule.
     static let extraJumpHopsVersion = 6
+    static let tailnetVersion = 7
 
     var version: Int
 
     /// Per-connection `TERM` override. nil means the connection inherits the
     /// global remote default.
     var terminalType: String?
+    var tailnet: EmbeddedTailnetID?
 
     /// Per-profile multiplexer session name. nil means the connection uses the
     /// global default for whichever multiplexer auto-start selects.
@@ -85,6 +87,7 @@ struct HistoryExtensionPayload: Codable, Hashable, Sendable {
     init(
         version: Int = HistoryExtensionPayload.currentVersion,
         terminalType: String? = nil,
+        tailnet: EmbeddedTailnetID? = nil,
         multiplexerSessionName: String? = nil,
         zmxAutoEnable: Bool? = nil,
         herdrAutoMode: HerdrAutoMode? = nil,
@@ -93,6 +96,7 @@ struct HistoryExtensionPayload: Codable, Hashable, Sendable {
     ) {
         self.version = version
         self.terminalType = terminalType
+        self.tailnet = tailnet
         self.multiplexerSessionName = multiplexerSessionName
         self.zmxAutoEnable = zmxAutoEnable
         self.herdrAutoMode = herdrAutoMode
@@ -105,7 +109,7 @@ struct HistoryExtensionPayload: Codable, Hashable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case version, terminalType, multiplexerSessionName, zmxAutoEnable, herdrAutoMode, askpassConfig, extraJumpHops
+        case version, tailnet, terminalType, multiplexerSessionName, zmxAutoEnable, herdrAutoMode, askpassConfig, extraJumpHops
     }
 
     init(from decoder: Decoder) throws {
@@ -116,6 +120,7 @@ struct HistoryExtensionPayload: Codable, Hashable, Sendable {
         version = ((try? container.decodeIfPresent(Int.self, forKey: .version)) ?? nil) ?? 1
         // Field-level tolerance: a bad member must not sink the envelope.
         terminalType = (try? container.decodeIfPresent(String.self, forKey: .terminalType)) ?? nil
+        tailnet = try container.decodeIfPresent(EmbeddedTailnetID.self, forKey: .tailnet)
         multiplexerSessionName = (try? container.decodeIfPresent(String.self, forKey: .multiplexerSessionName)) ?? nil
         zmxAutoEnable = (try? container.decodeIfPresent(Bool.self, forKey: .zmxAutoEnable)) ?? nil
         herdrAutoMode = (try? container.decodeIfPresent(HerdrAutoMode.self, forKey: .herdrAutoMode)) ?? nil
@@ -127,6 +132,7 @@ struct HistoryExtensionPayload: Codable, Hashable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(version, forKey: .version)
         try container.encodeIfPresent(terminalType, forKey: .terminalType)
+        try container.encodeIfPresent(tailnet, forKey: .tailnet)
         try container.encodeIfPresent(multiplexerSessionName, forKey: .multiplexerSessionName)
         try container.encodeIfPresent(zmxAutoEnable, forKey: .zmxAutoEnable)
         try container.encodeIfPresent(herdrAutoMode, forKey: .herdrAutoMode)

@@ -29,6 +29,7 @@ private extension SSHConfig {
     func carryingOverrides(from entry: SSHConnectionHistoryEntry) -> SSHConfig {
         var copy = self
         copy.terminalType = entry.terminalType
+        copy.tailnet = entry.tailnet
         copy.multiplexerSessionName = entry.multiplexerSessionName
         copy.extraJumpHosts = copy.jumpHost == nil ? nil : entry.extraJumpHostConfigs
         return copy
@@ -46,6 +47,7 @@ extension MainView {
         
         // Find matching history entry
         let matchingEntry = historyManager.entries.first { entry in
+            entry.tailnet == nil &&
             entry.host == components.host &&
             (components.username == nil || entry.username == components.username)
         }
@@ -280,6 +282,7 @@ extension MainView {
 
         // Find matching history entry
         let matchingEntry = historyManager.entries.first { entry in
+            entry.tailnet == nil &&
             entry.host == components.host &&
             (components.username == nil || entry.username == components.username)
         }

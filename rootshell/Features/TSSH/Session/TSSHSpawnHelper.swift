@@ -139,7 +139,7 @@ enum TrzszSpawnHelper {
             #if !CHINA_BUILD
             // Keep tsshd's packets inside the tailnet's 1280-byte MTU when
             // in-app Tailscale carries the UDP path.
-            if targetConfig.mtu == 0, relayTransport == nil, TailnetRouting.shared.wasRouted(resolvedHost) {
+            if targetConfig.mtu == 0, relayTransport == nil, config.sshConfig.tailnet != nil || TailnetRouting.shared.wasRouted(resolvedHost) {
                 targetConfig.mtu = 1200
             }
             #endif
@@ -245,6 +245,8 @@ enum TrzszSpawnHelper {
     }
 
     static func connectionHost(for config: TrzszConfig) async throws -> String {
+        try config.sshConfig.validateTailnetRoute()
+        if let tailnet = config.sshConfig.tailnet { return try await tailnet.resolve(config.sshConfig.host) }
         if !config.sshConfig.relayHops.isEmpty {
             // Both SSH direct-tcpip and tsshd DialUDP resolve this on the last hop.
             return config.sshConfig.host
@@ -391,6 +393,7 @@ enum TrzszSpawnHelper {
         // Fresh per attempt: drop any banners from a prior failed attempt so the
         // returned set reflects only this (successful) connection.
         authBannerBuffer?.clear()
+        try sshConfig.validateTailnetRoute()
         if let jumpHost = sshConfig.jumpHost {
             let authMethod = try await buildAuthMethod(for: sshConfig, onKeyboardInteractiveChallenge: onKeyboardInteractiveChallenge)
             logger.debug("Connecting via jump host: \(jumpHost.host)")
@@ -486,7 +489,7 @@ enum TrzszSpawnHelper {
         }
 
         let hostKeyValidator = SSHConnectionHelper.buildHostKeyValidator(
-            for: sshConfig.host, port: sshConfig.port,
+            for: sshConfig.host, port: sshConfig.port, tailnet: sshConfig.tailnet,
             onValidation: onHostKeyValidation
         )
         let (directChannel, authMethod) = try await SSHConnectionHelper.dial(
@@ -498,6 +501,7 @@ enum TrzszSpawnHelper {
                 try await MPTCPBootstrap.connectPlainChannel(
                     host: resolvedHost,
                     port: sshConfig.port,
+                    tailnet: sshConfig.tailnet,
                     interactive: interactive
                 )
             },
@@ -536,7 +540,7 @@ enum TrzszSpawnHelper {
     ) async throws -> SSHAuthenticationMethod {
         var authMethod = sshConfig.authMethod
         if case .savedPassword = authMethod {
-            let connectionKey = "\(sshConfig.host):\(sshConfig.port):\(sshConfig.username)"
+            let connectionKey = sshConfig.connectionKey
             guard let password = try? KeychainManager.shared.loadSSHPassword(
                 connectionKey: connectionKey,
                 authRequirement: .none,

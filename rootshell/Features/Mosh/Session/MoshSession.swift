@@ -436,7 +436,7 @@ final class MoshSession: TerminalSession {
             var connectionFamily: AddressFamily = .ipv4
             var stunLocalPort: UInt16 = 0  // 0 = let transport pick
 
-            if config.holePunchConfig.enabled && config.holePunchConfig.mode != .never {
+            if config.sshConfig.tailnet == nil, config.holePunchConfig.enabled && config.holePunchConfig.mode != .never {
                 // Resolve host to determine address family (same as spawnAndConnect)
                 let isLocal = Self.isLocalDestination(credentials.host)
                 if !isLocal {
@@ -480,6 +480,7 @@ final class MoshSession: TerminalSession {
             let transport = MoshTransport(
                 host: credentials.host,
                 port: credentials.udpPort,
+                tailnet: config.sshConfig.tailnet,
                 localPort: stunLocalPort,
                 addressFamily: connectionFamily
             )
@@ -812,9 +813,11 @@ final class MoshSession: TerminalSession {
 
             // Phase 1: Resolve hostname FIRST to determine address family
             // This ensures server, STUN, and transport all use the same family
+            try config.sshConfig.validateTailnetRoute()
             let resolved = try await DualStackResolver.resolve(
                 host: config.sshConfig.host,
-                port: 0  // Port doesn't matter for resolution
+                port: 0,
+                tailnet: config.sshConfig.tailnet
             )
             self.resolvedAddresses = resolved
 
@@ -867,7 +870,7 @@ final class MoshSession: TerminalSession {
                 || resolved.ipv4Address.map { Self.isLocalDestination($0) } ?? false
                 || resolved.ipv6Address.map { Self.isLocalDestination($0) } ?? false
 
-            if !isLocal && config.holePunchConfig.enabled && config.holePunchConfig.mode != .never {
+            if config.sshConfig.tailnet == nil, !isLocal && config.holePunchConfig.enabled && config.holePunchConfig.mode != .never {
                 // Phase 3a: STUN discovery - creates NAT mapping and gives us a local port
                 state = .tryingDirectUDP(host: connectionHost, family: connectionFamily)
 
@@ -912,6 +915,7 @@ final class MoshSession: TerminalSession {
             let transport = MoshTransport(
                 host: connectionHost,
                 port: spawnResult.port,
+                tailnet: config.sshConfig.tailnet,
                 localPort: connectionLocalPort,
                 addressFamily: connectionFamily
             )

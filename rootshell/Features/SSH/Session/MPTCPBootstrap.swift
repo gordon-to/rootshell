@@ -160,6 +160,7 @@ enum MPTCPBootstrap {
     static func connectPlainChannel(
         host: String,
         port: Int,
+        tailnet: EmbeddedTailnetID? = nil,
         timeout: TimeAmount = .seconds(30),
         interactive: Bool = false
     ) async throws -> Channel {
@@ -176,12 +177,13 @@ enum MPTCPBootstrap {
         }
         #if !CHINA_BUILD
         // A pinned path means a physical network, never the in-app tailnet.
-        if path == nil, let channel = try await TailnetDialer.channel(host: host, port: port, timeout: timeout) {
+        if path == nil, let channel = try await TailnetDialer.channel(host: host, port: port, timeout: timeout, tailnet: tailnet) {
             logger.info("tailnet connect \(host):\(port)")
             return channel
         }
         try Task.checkCancellation()
         #endif
+        guard tailnet == nil else { throw EmbeddedTailnetID.unavailable }
         let group = interactive ? interactiveEventLoopGroup : tsEventLoopGroup
         let forceIPv4 = shouldForceIPv4 && !isIPv6Literal(host)
         let multipathEnabled = isEnabled

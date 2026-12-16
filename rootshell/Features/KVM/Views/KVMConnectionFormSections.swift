@@ -44,7 +44,7 @@ struct KVMFormState: Hashable {
         automaticallyWakeDisplay = config.automaticallyWakeDisplay
         promptForHostPasswordAtLoginScreen = config.promptForHostPasswordAtLoginScreen
         preDisconnect = config.preDisconnectAction
-        var jumpForm = VNCFormState(config: VNCConnectionConfig(host: config.host, quality: .standard, jump: config.jump))
+        var jumpForm = VNCFormState(config: VNCConnectionConfig(host: config.host, tailnet: config.tailnet, quality: .standard, jump: config.jump))
         jumpForm.quality = .standard
         jump = jumpForm
     }
@@ -66,6 +66,7 @@ struct KVMFormState: Hashable {
         }
         return KVMConnectionConfig(
             host: built.host,
+            tailnet: built.tailnet,
             port: built.port,
             username: user.isEmpty ? KVMConnectionConfig.defaultUsername : user,
             jump: built.jump,
@@ -104,6 +105,12 @@ struct KVMConnectionFormSections: View {
                     .autocapitalization(.none)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
+                EmbeddedTailnetPicker(selection: $form.jump.tailnet)
+                    .disabled(form.jump.jumpSelection != .none)
+                    .onChange(of: form.jump.tailnet) {
+                        form.password = ""
+                        form.hostPassword = ""
+                    }
                 HStack {
                     Text("HTTPS Port")
                     Spacer()

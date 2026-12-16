@@ -86,6 +86,7 @@ final class TerminalConnectionHistoryRecorder {
             SSHConnectionHistoryManager.shared.recordConnection(
                 username: sshConfig.username,
                 host: sshConfig.host,
+                tailnet: sshConfig.tailnet,
                 port: sshConfig.port,
                 authType: authType,
                 connectionProtocol: historyProtocol,

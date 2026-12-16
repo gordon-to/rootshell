@@ -252,12 +252,16 @@ extension ConnectionProfile {
         case .local:
             return nil
         case .ssh, .mosh, .trzsz:
+            guard sshConfig.tailnet == nil else { return nil }
             return sshConfig.jumpChain.first?.host ?? sshConfig.host
         case .vnc:
+            guard vncConfig?.tailnet == nil else { return nil }
             return vncConfig.flatMap { Self.firstHop(host: $0.host, jump: $0.effectiveJump) }
         case .kvm:
+            guard kvmConfig?.tailnet == nil else { return nil }
             return kvmConfig.flatMap { Self.firstHop(host: $0.host, jump: $0.jump) }
         case .browser:
+            if case .embeddedTailnet = browserConfig?.route { return nil }
             return browserConfig?.homepageURL?.host()
         }
     }
@@ -268,9 +272,11 @@ extension ConnectionProfile {
         case .none:
             return host
         case .sshConfig(let config):
+            guard config.tailnet == nil else { return nil }
             return config.jumpChain.first?.host ?? config.host
         case .sshProfile(let id), .tsshProfile(let id):
             guard let profile = ConnectionProfileManager.shared.profile(for: id) else { return nil }
+            guard profile.sshConfig.tailnet == nil else { return nil }
             return profile.sshConfig.jumpChain.first?.host ?? profile.sshConfig.host
         }
     }

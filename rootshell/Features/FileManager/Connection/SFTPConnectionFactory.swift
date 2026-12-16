@@ -115,7 +115,7 @@ enum SFTPConnectionFactory {
     private static func prepareCredentials(_ config: SSHConfig, label: String, prompts: FileManagerPrompts) async throws -> SSHConfig {
         var config = config
         if case .password(let password) = config.authMethod, password.isEmpty {
-            if SSHPasswordManager.shared.hasPassword(host: config.host, port: config.port, username: config.username) {
+            if SSHPasswordManager.shared.hasPassword(host: config.identityHost, port: config.port, username: config.username) {
                 config.authMethod = .savedPassword
             } else {
                 guard let entered = await prompts.password(label: label) else { throw FileManagerConnectionError.cancelled }

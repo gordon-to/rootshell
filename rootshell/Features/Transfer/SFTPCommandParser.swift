@@ -374,7 +374,7 @@ struct SFTPCommandParser {
 
         // Check connection history for this host - only return key if history shows key auth was used
         for entry in historyManager.entries {
-            if entry.host.lowercased() == host.lowercased() &&
+            if entry.tailnet == nil && entry.host.lowercased() == host.lowercased() &&
                entry.username.lowercased() == username.lowercased() {
                 if case .key(let keyID, let fingerprint) = entry.authType {
                     // Verify key still exists (use resolveKey for cross-device support)
@@ -396,6 +396,7 @@ struct SFTPCommandParser {
         let historyManager = SSHConnectionHistoryManager.shared
 
         return historyManager.entries.first { entry in
+            entry.tailnet == nil &&
             entry.host.lowercased() == host.lowercased() &&
             entry.username.lowercased() == username.lowercased() &&
             entry.port == port

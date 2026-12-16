@@ -101,6 +101,8 @@ struct SSHConnectionHistoryEntry: Codable, Identifiable, Hashable, SyncableRecor
     let id: UUID
     let username: String
     let host: String
+    var tailnet: EmbeddedTailnetID?
+    var identityHost: String { tailnet?.scopedHost(host) ?? host }
     let port: Int
     var authType: SSHAuthType
     var lastUsed: Date
@@ -277,7 +279,7 @@ struct SSHConnectionHistoryEntry: Codable, Identifiable, Hashable, SyncableRecor
     // MARK: - Codable (backward-compatible)
 
     private enum CodingKeys: String, CodingKey {
-        case id, username, host, port, authType, lastUsed, cachedIP
+        case id, username, host, tailnet, port, authType, lastUsed, cachedIP
         case jumpHost, jumpPort, jumpUsername, jumpAuthType, tsshRelay, extraJumpHops
         case hssShorthand, agentConfig, gpgAgentConfig, askpassConfig, portForwardConfig, tmuxAutoEnable, tmuxAutoMode, herdrAutoEnable, herdrAutoMode, zmxAutoEnable, launchCommand, launchCommandMode
         case connectionProtocol, keyResolutionHints
@@ -293,6 +295,7 @@ struct SSHConnectionHistoryEntry: Codable, Identifiable, Hashable, SyncableRecor
 
         username = try container.decode(String.self, forKey: .username)
         host = try container.decode(String.self, forKey: .host)
+        tailnet = try container.decodeIfPresent(EmbeddedTailnetID.self, forKey: .tailnet)
         port = try container.decode(Int.self, forKey: .port)
         authType = try container.decode(SSHAuthType.self, forKey: .authType)
         lastUsed = try container.decode(Date.self, forKey: .lastUsed)
@@ -377,7 +380,7 @@ struct SSHConnectionHistoryEntry: Codable, Identifiable, Hashable, SyncableRecor
     /// Protocol prefix differentiates SSH and Mosh connections to the same host
     var connectionIdentity: String {
         let protocolPrefix = (connectionProtocol == .mosh) ? "mosh:" : "ssh:"
-        var identity = "\(protocolPrefix)\(username)@\(host):\(port)"
+        var identity = "\(protocolPrefix)\(username)@\(identityHost):\(port)"
 
         if let jumpHost = jumpHost, let jumpUsername = jumpUsername, !jumpHost.isEmpty {
             let jumpPort = self.jumpPort ?? 22
@@ -505,6 +508,7 @@ class SSHConnectionHistoryManager: ObservableObject {
     func recordConnection(
         username: String,
         host: String,
+        tailnet: EmbeddedTailnetID? = nil,
         port: Int,
         authType: SSHAuthType,
         connectionProtocol: ConnectionProtocol? = nil,
@@ -536,12 +540,12 @@ class SSHConnectionHistoryManager: ObservableObject {
         keyResolutionHints: [String: KeyResolutionHint]? = nil
     ) {
         // Only cache IP for .local hostnames
-        let ipToCache = host.hasSuffix(".local") ? resolvedIP : nil
+        let ipToCache = tailnet == nil && host.hasSuffix(".local") ? resolvedIP : nil
 
         // For HSS connections, also check by shorthand and protocol
         // If same shorthand was used before with the same protocol, update that entry
         if let shorthand = hssShorthand,
-           let existing = entries.first(where: { $0.hssShorthand == shorthand && $0.connectionProtocol == connectionProtocol }) {
+           let existing = entries.first(where: { $0.tailnet == tailnet && $0.hssShorthand == shorthand && $0.connectionProtocol == connectionProtocol }) {
             var updated = existing
             updated.lastUsed = Date()
             updated.authType = authType
@@ -606,7 +610,7 @@ class SSHConnectionHistoryManager: ObservableObject {
 
         // Check if this exact connection already exists (including jump host and protocol)
         if let existing = entries.first(where: {
-            $0.username == username && $0.host == host && $0.port == port &&
+            $0.tailnet == tailnet && $0.username == username && $0.host == host && $0.port == port &&
             $0.jumpHost == jumpHost && $0.jumpUsername == jumpUsername && $0.jumpPort == jumpPort &&
             Self.hopKeys($0.extraJumpHops) == Self.hopKeys(extraJumpHops) &&
             $0.connectionProtocol == connectionProtocol
@@ -703,6 +707,7 @@ class SSHConnectionHistoryManager: ObservableObject {
                 multiplexerSessionName: multiplexerSessionName,
                 keyResolutionHints: keyResolutionHints
             )
+            newEntry.tailnet = tailnet
             newEntry.herdrCoreAutoEnable = herdrCoreAutoEnable
             newEntry.rexAutoEnable = rexAutoEnable
             newEntry.rexServerKind = rexServerKind
@@ -879,6 +884,7 @@ class SSHConnectionHistoryManager: ObservableObject {
                     modifiedAt: remote.modifiedAt,
                     isDeleted: remote.isDeleted
                 )
+                updated.tailnet = envelopeVersion >= HistoryExtensionPayload.tailnetVersion ? remote.tailnet : existing.tailnet
                 // Not synced yet; keep this device's choice.
                 updated.herdrCoreAutoEnable = remote.herdrCoreAutoEnable ?? existing.herdrCoreAutoEnable
                 updated.rexAutoEnable = remote.rexAutoEnable ?? existing.rexAutoEnable

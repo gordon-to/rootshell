@@ -61,6 +61,7 @@ final class MoshTransport {
 
     /// The host we're connected to
     let host: String
+    private let tailnet: EmbeddedTailnetID?
 
     /// The UDP port
     let port: Int
@@ -175,8 +176,9 @@ final class MoshTransport {
     ///   - port: The UDP port
     ///   - localPort: Optional local port to bind (0 = system assigned, used for hole-punching)
     ///   - addressFamily: Address family preference for local binding
-    init(host: String, port: Int, localPort: UInt16 = 0, addressFamily: AddressFamily = .auto) {
+    init(host: String, port: Int, tailnet: EmbeddedTailnetID? = nil, localPort: UInt16 = 0, addressFamily: AddressFamily = .auto) {
         self.host = host
+        self.tailnet = tailnet
         self.port = port
         self.requestedLocalPort = localPort
         self.addressFamily = addressFamily
@@ -230,7 +232,13 @@ final class MoshTransport {
         lastReceiveTime = ProtocolTiming.monotonicNowMs()
 
         #if !CHINA_BUILD
-        useTailnet = await TailnetDialer.route(host) != nil
+        if tailnet != nil {
+            useTailnet = true
+        } else {
+            useTailnet = await TailnetDialer.route(host) != nil
+        }
+        #else
+        if tailnet != nil { throw EmbeddedTailnetID.unavailable }
         #endif
         beginConnection()
 
@@ -541,9 +549,10 @@ final class MoshTransport {
         let generation = tailnetGeneration
         let host = host
         let port = port
+        let tailnet = tailnet
         Task { @MainActor [weak self] in
             do {
-                let socket = try await TailnetDatagramSocket.open(host: host, port: port)
+                let socket = try await TailnetDatagramSocket.open(host: host, port: port, tailnet: tailnet)
                 guard let self, self.allowReconnect, self.tailnetGeneration == generation else {
                     socket.close()
                     return

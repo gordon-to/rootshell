@@ -41,7 +41,7 @@ enum MuxSessionResume {
     static func findLiveAttachment(for config: SSHConfig) -> Match? {
         guard let target = autoStartTarget(for: config) else { return nil }
         let gatewayKey = TmuxGatewaySessionStore.connectionKey(
-            host: config.host,
+            host: config.identityHost,
             port: config.port,
             username: config.username
         )
@@ -191,7 +191,7 @@ enum MuxSessionResume {
         let ssh = controller.gateway?.connectionConfig.sshConfigForHistory
             ?? controller.gateway?.connectionConfig.underlyingSSHConfig
         let connectionKey = ssh.map {
-            TmuxGatewaySessionStore.connectionKey(host: $0.host, port: $0.port, username: $0.username)
+            TmuxGatewaySessionStore.connectionKey(host: $0.identityHost, port: $0.port, username: $0.username)
         }
         let attached = MuxSessionTarget(type: .herdr, sessionName: controller.sessionName ?? "default", controlMode: true)
         guard target.matchesLiveAttachment(attached, connectionKey: connectionKey,
@@ -224,7 +224,7 @@ enum MuxSessionResume {
             guard view.herdrController == nil, view.tmuxController == nil,
                   let binding = view.rawMultiplexer ?? view.passthroughMultiplexer else { continue }
             let connectionKey = view.connectionConfig.sshConfigForHistory.map {
-                TmuxGatewaySessionStore.connectionKey(host: $0.host, port: $0.port, username: $0.username)
+                TmuxGatewaySessionStore.connectionKey(host: $0.identityHost, port: $0.port, username: $0.username)
             }
             let attached = MuxSessionTarget(type: binding.type, sessionName: binding.sessionName, tmuxSocket: binding.tmuxSocket,
                                            tmuxSocketSelector: binding.tmuxSocketSelector)

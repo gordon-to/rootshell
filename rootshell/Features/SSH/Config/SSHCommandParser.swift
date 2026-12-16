@@ -32,6 +32,8 @@ struct SSHCommandParser {
     /// Partial config when password is needed
     struct PartialSSHConfig: Sendable {
         var host: String
+        var tailnet: EmbeddedTailnetID?
+        var identityHost: String { tailnet?.scopedHost(host) ?? host }
         var port: Int
         var username: String
         var jumpHost: SSHConfig.JumpHostConfig?
@@ -67,6 +69,7 @@ struct SSHCommandParser {
                 tmuxAutoEnable: tmuxAutoEnable,
                 tmuxAutoMode: tmuxAutoMode
             )
+            config.tailnet = tailnet
             config.herdrAutoEnable = herdrAutoEnable
             config.herdrAutoMode = herdrAutoMode
             config.zmxAutoEnable = zmxAutoEnable
@@ -601,7 +604,7 @@ struct SSHCommandParser {
 
         // Check connection history for this host - only return key if history shows key auth was used
         for entry in historyManager.entries {
-            if entry.host.lowercased() == host.lowercased() &&
+            if entry.tailnet == nil && entry.host.lowercased() == host.lowercased() &&
                entry.username.lowercased() == username.lowercased() {
                 if case .key(let keyID, let fingerprint) = entry.authType {
                     // Verify key still exists (use resolveKey for cross-device support)
@@ -623,6 +626,7 @@ struct SSHCommandParser {
         let historyManager = SSHConnectionHistoryManager.shared
 
         return historyManager.entries.first { entry in
+            entry.tailnet == nil &&
             entry.host.lowercased() == host.lowercased() &&
             entry.username.lowercased() == username.lowercased() &&
             entry.port == port

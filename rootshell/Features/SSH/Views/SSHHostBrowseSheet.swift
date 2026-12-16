@@ -626,6 +626,7 @@ struct SSHHostBrowseListContent: View {
 
         // Find matching history for username lookup
         let matchingEntry = historyManager.entries.first { entry in
+            guard entry.tailnet == nil else { return false }
             let entryHost = entry.host.lowercased()
             let discoveredHost = host.hostname.lowercased()
             return entryHost == discoveredHost ||
@@ -661,7 +662,7 @@ struct SSHHostBrowseListContent: View {
         guard let sshHost = instance.sshHost else { return }
 
         // Find matching history for this IP to restore auth settings
-        let matchingEntry = historyManager.entries.first { $0.host == sshHost }
+        let matchingEntry = historyManager.entries.first { $0.tailnet == nil && $0.host == sshHost }
 
         let selection = BrowseHostSelection(
             hostname: sshHost,

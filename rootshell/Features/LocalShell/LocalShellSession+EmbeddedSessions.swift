@@ -122,6 +122,7 @@ extension LocalShellSession {
     private func makePartialSSHConfig(from config: SSHConfig) -> SSHCommandParser.PartialSSHConfig {
         SSHCommandParser.PartialSSHConfig(
             host: config.host,
+            tailnet: config.tailnet,
             port: config.port,
             username: config.username,
             jumpHost: config.jumpHost,
@@ -324,6 +325,7 @@ extension LocalShellSession {
         SSHConnectionHistoryManager.shared.recordConnection(
             username: config.username,
             host: config.host,
+            tailnet: config.tailnet,
             port: config.port,
             authType: targetAuthType,
             connectionProtocol: connectionProtocol,
@@ -468,7 +470,7 @@ extension LocalShellSession {
 
         case .needsPassword(let partialConfig):
             // Check if we have a saved password for this connection
-            if SSHPasswordManager.shared.hasPassword(host: partialConfig.host, port: partialConfig.port, username: partialConfig.username) {
+            if SSHPasswordManager.shared.hasPassword(host: partialConfig.identityHost, port: partialConfig.port, username: partialConfig.username) {
                 // Use saved password - create config with .savedPassword auth method
                 var config = partialConfig.toSSHConfig(password: "")
                 config.authMethod = .savedPassword
@@ -774,7 +776,7 @@ extension LocalShellSession {
 
         case .needsPassword(let parsedCmd, let partialConfig):
             // Check if we have a saved password for this connection
-            if SSHPasswordManager.shared.hasPassword(host: partialConfig.host, port: partialConfig.port, username: partialConfig.username) {
+            if SSHPasswordManager.shared.hasPassword(host: partialConfig.identityHost, port: partialConfig.port, username: partialConfig.username) {
                 // Use saved password - create config with .savedPassword auth method
                 var config = partialConfig.toSSHConfig(password: "")
                 config.authMethod = .savedPassword
@@ -818,6 +820,7 @@ extension LocalShellSession {
                 // User cancelled biometric auth - fall back to password prompt
                 let partialConfig = SSHCommandParser.PartialSSHConfig(
                     host: config.host,
+                    tailnet: config.tailnet,
                     port: config.port,
                     username: config.username,
                     jumpHost: config.jumpHost,
@@ -834,6 +837,7 @@ extension LocalShellSession {
                 // Failed to load saved password - fall back to password prompt
                 let partialConfig = SSHCommandParser.PartialSSHConfig(
                     host: config.host,
+                    tailnet: config.tailnet,
                     port: config.port,
                     username: config.username,
                     jumpHost: config.jumpHost,
@@ -1094,6 +1098,7 @@ extension LocalShellSession {
             // Silently fall back to password prompt
             let partialConfig = SSHCommandParser.PartialSSHConfig(
                 host: config.host,
+                tailnet: config.tailnet,
                 port: config.port,
                 username: config.username,
                 jumpHost: config.jumpHost,
@@ -1157,7 +1162,7 @@ extension LocalShellSession {
 
         case .needsPassword(let partialConfig):
             // Check if we have a saved password for this connection
-            if SSHPasswordManager.shared.hasPassword(host: partialConfig.host, port: partialConfig.port, username: partialConfig.username) {
+            if SSHPasswordManager.shared.hasPassword(host: partialConfig.identityHost, port: partialConfig.port, username: partialConfig.username) {
                 // Use saved password - create config with .savedPassword auth method
                 var config = partialConfig.toSSHConfig(password: "")
                 config.authMethod = .savedPassword
@@ -1198,6 +1203,7 @@ extension LocalShellSession {
             // User cancelled biometric auth - fall back to password prompt
             let partialConfig = SSHCommandParser.PartialSSHConfig(
                 host: config.host,
+                tailnet: config.tailnet,
                 port: config.port,
                 username: config.username,
                 jumpHost: config.jumpHost,
@@ -1214,6 +1220,7 @@ extension LocalShellSession {
             // Failed to load saved password - fall back to password prompt
             let partialConfig = SSHCommandParser.PartialSSHConfig(
                 host: config.host,
+                tailnet: config.tailnet,
                 port: config.port,
                 username: config.username,
                 jumpHost: config.jumpHost,
@@ -1390,6 +1397,7 @@ extension LocalShellSession {
             // Silently fall back to password prompt
             let partialConfig = SSHCommandParser.PartialSSHConfig(
                 host: config.host,
+                tailnet: config.tailnet,
                 port: config.port,
                 username: config.username,
                 jumpHost: config.jumpHost,
@@ -1453,7 +1461,7 @@ extension LocalShellSession {
 
         case .needsPassword(let parsedCmd, let partialConfig):
             // Check if we have a saved password for this connection
-            if SSHPasswordManager.shared.hasPassword(host: partialConfig.host, port: partialConfig.port, username: partialConfig.username) {
+            if SSHPasswordManager.shared.hasPassword(host: partialConfig.identityHost, port: partialConfig.port, username: partialConfig.username) {
                 var config = partialConfig.toSSHConfig(password: "")
                 config.authMethod = .savedPassword
                 Task { @MainActor in
@@ -1630,6 +1638,7 @@ extension LocalShellSession {
 
             let partialConfig = SSHCommandParser.PartialSSHConfig(
                 host: config.host,
+                tailnet: config.tailnet,
                 port: config.port,
                 username: config.username,
                 jumpHost: config.jumpHost,
@@ -1690,7 +1699,7 @@ extension LocalShellSession {
 
         case .needsPassword(let partialConfig):
             // Check if we have a saved password for this connection
-            let host = partialConfig.sshPartialConfig.host
+            let host = partialConfig.sshPartialConfig.identityHost
             let port = partialConfig.sshPartialConfig.port
             let username = partialConfig.sshPartialConfig.username
 
@@ -1961,7 +1970,7 @@ extension LocalShellSession {
 
         case .needsPassword(let partialConfig):
             // Check if we have a saved password for this connection
-            let host = partialConfig.sshPartialConfig.host
+            let host = partialConfig.sshPartialConfig.identityHost
             let port = partialConfig.sshPartialConfig.port
             let username = partialConfig.sshPartialConfig.username
 

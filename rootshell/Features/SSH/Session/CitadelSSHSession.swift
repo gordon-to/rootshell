@@ -512,6 +512,7 @@ final class CitadelSSHSession: SSHTerminalSession, MainChannelReplacing {
     /// same budget every other Citadel call site in the app uses.
     private func performInitialConnect(timeout: TimeAmount) async throws -> SSHClient {
         SSHCustomAlgorithms.ensureRegistered()
+        try config.validateTailnetRoute()
 
         // Fresh per attempt: drop any auth banners a prior failed attempt
         // buffered so the `.running` flush and the auth-banner card reflect
@@ -752,6 +753,7 @@ final class CitadelSSHSession: SSHTerminalSession, MainChannelReplacing {
                     let channel = try await MPTCPBootstrap.connectPlainChannel(
                         host: connectHost,
                         port: self.config.port,
+                        tailnet: self.config.tailnet,
                         timeout: min(timeout, Self.tcpConnectTimeoutCap),
                         interactive: true
                     )
@@ -1656,6 +1658,7 @@ final class CitadelSSHSession: SSHTerminalSession, MainChannelReplacing {
 
     /// The host to dial directly, with special handling for .local and CGNAT.
     private func resolveDirectConnectHost() async -> String {
+        if config.tailnet != nil { return config.host }
         if config.host.hasSuffix(".local") {
             // For .local hostnames, pre-resolve to get routable IPv4
             // Runs on background thread with timeout to avoid blocking main thread
@@ -1691,7 +1694,7 @@ final class CitadelSSHSession: SSHTerminalSession, MainChannelReplacing {
     }
 
     private func buildHostKeyValidator(for host: String, port: Int, label: String?) -> SSHHostKeyValidator {
-        SSHConnectionHelper.buildHostKeyValidator(for: host, port: port, label: label, onValidation: onHostKeyValidation)
+        SSHConnectionHelper.buildHostKeyValidator(for: host, port: port, tailnet: config.tailnet, label: label, onValidation: onHostKeyValidation)
     }
 
     /// Categorize an error into a disconnect reason for the reconnection manager
@@ -2612,6 +2615,7 @@ final class NoneAuthDelegate: NIOSSHClientUserAuthenticationDelegate {
 /// leading to false "key changed" messages when using jump hosts
 final class CitadelHostKeyValidatorDelegate: NIOSSHClientServerAuthenticationDelegate {
     private let hostname: String
+    private let tailnet: EmbeddedTailnetID?
     private let port: Int
     private let label: String?
     private let onValidation: ((HostKeyValidationRequest) async -> HostKeyValidationResult)?
@@ -2625,6 +2629,7 @@ final class CitadelHostKeyValidatorDelegate: NIOSSHClientServerAuthenticationDel
 
     init(
         hostname: String,
+        tailnet: EmbeddedTailnetID? = nil,
         port: Int,
         label: String?,
         trustedCAKeys: [NIOSSHPublicKey] = [],
@@ -2633,6 +2638,7 @@ final class CitadelHostKeyValidatorDelegate: NIOSSHClientServerAuthenticationDel
         onValidation: ((HostKeyValidationRequest) async -> HostKeyValidationResult)?
     ) {
         self.hostname = hostname
+        self.tailnet = tailnet
         self.port = port
         self.label = label
         self.trustedCAKeys = trustedCAKeys
@@ -2715,7 +2721,7 @@ final class CitadelHostKeyValidatorDelegate: NIOSSHClientServerAuthenticationDel
 
         return try await validatePlainKey(
             plainKey,
-            hostname: hostname,
+            hostname: tailnet?.scopedHost(hostname) ?? hostname,
             port: port,
             label: label,
             dnsVerdict: dnsVerdict,
@@ -2798,6 +2804,7 @@ final class CitadelHostKeyValidatorDelegate: NIOSSHClientServerAuthenticationDel
         let fingerprint = generateFingerprint(for: hostKey)
         let keyType = getKeyType(from: hostKey)
         let publicKeyData = try serializePublicKey(hostKey)
+        let displayEndpoint = tailnet.map { "\(self.hostname):\(port) (\($0.displayName))" }
         let makeRequest = { (previouslyTrusted: String?) in
             HostKeyValidationRequest(
                 hostname: hostname,
@@ -2807,7 +2814,8 @@ final class CitadelHostKeyValidatorDelegate: NIOSSHClientServerAuthenticationDel
                 publicKeyData: publicKeyData,
                 previouslyTrusted: previouslyTrusted,
                 label: label,
-                note: dnsVerdict.promptLine)
+                note: dnsVerdict.promptLine,
+                displayEndpoint: displayEndpoint)
         }
 
         let labelTag = label ?? "Direct"

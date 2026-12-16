@@ -282,6 +282,7 @@ final class ConnectionProfileManager {
         sshConfig.launchCommand = historyEntry.launchCommand
         sshConfig.launchCommandMode = historyEntry.launchCommandMode ?? .afterConnect
         sshConfig.terminalType = historyEntry.terminalType
+        sshConfig.tailnet = historyEntry.tailnet
         sshConfig.multiplexerSessionName = historyEntry.multiplexerSessionName
         // GPG forwarding isn't part of any SSHConfig convenience
         // initializer (kept out to avoid bloating the call sites that
@@ -798,7 +799,7 @@ final class ConnectionProfileManager {
 
             if Self.inlinePasswordMatches(
                 updated.sshConfig.authMethod,
-                host: updated.sshConfig.host,
+                host: updated.sshConfig.identityHost,
                 port: updated.sshConfig.port,
                 username: updated.sshConfig.username,
                 connectionKey: connectionKey
@@ -954,7 +955,7 @@ final class ConnectionProfileManager {
         var sanitized = config
         sanitized.authMethod = sanitizeAuthMethod(
             sanitized.authMethod,
-            host: sanitized.host,
+            host: sanitized.identityHost,
             port: sanitized.port,
             username: sanitized.username
         )
@@ -1020,7 +1021,7 @@ final class ConnectionProfileManager {
         // Tailscale's SSH egress host needs no VPN toggle of its own.
         let egressID = VPNTailnetProfile.settings().sshEgressProfileID
         let egress = egressID.flatMap { id in
-            profiles.first { $0.id == id && !$0.isDeleted && ($0.connectionProtocol == .ssh || $0.connectionProtocol == .trzsz) }
+            profiles.first { $0.id == id && $0.isVPNEgressEligible }
         }
         VPNTailnetProfile.storeEgress(egress.map(makeVPNSharedProfileSnapshot))
         #endif

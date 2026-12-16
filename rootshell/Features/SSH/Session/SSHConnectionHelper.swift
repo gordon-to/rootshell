@@ -290,6 +290,7 @@ enum SSHConnectionHelper {
     /// Pre-resolves `.local` to a routable IPv4 (or the cached IP) and CGNAT hosts to IPv4,
     /// keeping NWConnection on one deterministic family.
     private static func resolveDirectConnectHost(for config: SSHConfig) async -> String {
+        if config.tailnet != nil { return config.host }
         if config.host.hasSuffix(".local") {
             if let ipv4 = await NetworkAddressUtils.resolveToRoutableIPv4(hostname: config.host) {
                 logger.info("Resolved \(config.host) to IPv4: \(ipv4)")
@@ -419,11 +420,12 @@ enum SSHConnectionHelper {
     static func buildHostKeyValidator(
         for host: String,
         port: Int,
+        tailnet: EmbeddedTailnetID? = nil,
         label: String? = nil,
         onValidation: ((HostKeyValidationRequest) async -> HostKeyValidationResult)?
     ) -> SSHHostKeyValidator {
         let trustedCAKeys = HostCAManager.shared.trustedCAKeys(forHost: host)
-        let dnsVerification = SettingsStore.shared.value(Settings.HostTrust.verifyHostKeyDNS)
+        let dnsVerification = tailnet == nil ? SettingsStore.shared.value(Settings.HostTrust.verifyHostKeyDNS) : .off
         let dnsProvider = SettingsStore.shared.value(Settings.HostTrust.verifyHostKeyDNSResolver)
         // Started now so the SSHFP lookup overlaps TCP connect and key exchange.
         let sshfpLookup: Task<SSHFPLookupResult?, Never>? = dnsVerification == .off ? nil : Task.detached {
@@ -431,6 +433,7 @@ enum SSHConnectionHelper {
         }
         let delegate = CitadelHostKeyValidatorDelegate(
             hostname: host,
+            tailnet: tailnet,
             port: port,
             label: label,
             trustedCAKeys: trustedCAKeys,
@@ -518,6 +521,7 @@ enum SSHConnectionHelper {
         onKeyboardInteractiveChallenge: ((KeyboardInteractiveChallenge) async -> [String]?)? = nil,
         channelWindowSize: Int? = nil
     ) async throws -> (client: SSHClient, jumpClient: SSHClient?) {
+        try config.validateTailnetRoute()
         logger.info("Connecting to \(config.host):\(config.port)")
 
         if let jumpConfig = config.jumpHost {
@@ -672,7 +676,7 @@ enum SSHConnectionHelper {
         } else {
             // Direct connection
             let hostKeyValidator = buildHostKeyValidator(
-                for: config.host, port: config.port, onValidation: onHostKeyValidation
+                for: config.host, port: config.port, tailnet: config.tailnet, onValidation: onHostKeyValidation
             )
 
             // See jump branch above for the cancellation rationale — always
@@ -688,6 +692,7 @@ enum SSHConnectionHelper {
                     let channel = try await MPTCPBootstrap.connectPlainChannel(
                         host: connectHost,
                         port: config.port,
+                        tailnet: config.tailnet,
                         timeout: tcpConnectTimeoutCap
                     )
                     return (channel: channel, host: connectHost)

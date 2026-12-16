@@ -1221,6 +1221,14 @@ struct TabBar: View {
     }
 }
 
+private extension TabModel {
+    var tabBarTitle: String {
+        guard !isMultiplexerWindow, let terminal = focusedTerminal, terminal.userOverrideTitle == nil,
+              let tailnet = terminal.connectionConfig.sshConfigForHistory?.tailnet else { return title }
+        return "\(tailnet.displayName) · \(title)"
+    }
+}
+
 /// Scopes `tab.title` and `tab.connectionHealth` observation for Pills single-tab
 /// width sizing to a child view so live title/RTT ticks do not invalidate `TabBar.body`.
 private struct SingleTabWidthReader<Content: View>: View {
@@ -1236,7 +1244,7 @@ private struct SingleTabWidthReader<Content: View>: View {
         let tabWidth = usesCompactSpacing ? fallbackWidth : TabBarSizingPolicy.singleTabWidth(
             availableWidth: availableWidth,
             item: sizingItem,
-            title: tab.title,
+            title: tab.tabBarTitle,
             showHealthIndicator: sshHealthMonitoringEnabled && tab.connectionHealth?.quality == .poor,
             healthRTTMilliseconds: tab.connectionHealth?.rttMilliseconds
         )
@@ -1487,7 +1495,7 @@ struct TabBarItem: View, Equatable {
     var body: some View {
         TabButton(
             id: tab.id,
-            title: tab.title,
+            title: tab.tabBarTitle,
             isSelected: isOnly || isSelected,
             selectedBackgroundColor: theme.selectedFill(for: style),
             unselectedBackgroundColor: theme.inactiveHoverBackground(for: style),

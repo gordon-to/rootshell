@@ -66,6 +66,7 @@ enum VNCSessionLauncher {
             jump: config.effectiveJump,
             jumpProfile: jumpProfile,
             host: config.host,
+            tailnet: config.tailnet,
             onHostKeyValidation: onHostKeyValidation)
         if let datagram = providers.datagram {
             configuration.datagramProvider = datagram

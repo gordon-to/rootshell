@@ -406,15 +406,6 @@
       }
     },
     {
-      "identity" : "trzsz-ssh-rootshell",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/kitknox/trzsz-ssh-rootshell.git",
-      "state" : {
-        "revision" : "e6263c3eda406dadc22d04b9497c1c1b8fc04a15",
-        "version" : "0.2.35"
-      }
-    },
-    {
       "identity" : "vim-rootshell",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/kitknox/vim-rootshell.git",

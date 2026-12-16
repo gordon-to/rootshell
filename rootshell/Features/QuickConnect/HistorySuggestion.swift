@@ -18,6 +18,9 @@ struct HistorySuggestion: QuickConnectSuggestion {
 
     var detailText: String? {
         var parts: [String] = ["History"]
+        if let tailnet = entry.tailnet {
+            parts.append(tailnet.displayName)
+        }
         if entry.connectionProtocol == .mosh || entry.connectionProtocol == .trzsz {
             parts.append("Roam")
         }

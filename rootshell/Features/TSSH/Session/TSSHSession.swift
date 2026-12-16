@@ -797,6 +797,7 @@ final class TrzszSession: TerminalSession, MainChannelReplacing {
         let wakeOnTailnet: Bool = {
             let routing = TailnetRouting.shared
             guard routing.state.enabled else { return false }
+            if config.sshConfig.tailnet != nil { return true }
             if let firstRelayHost = credentials.relayChain.first?.host {
                 if routing.requiresEngine(for: firstRelayHost) { return true }
                 if let jumpHost = config.sshConfig.jumpHost?.host,
@@ -841,8 +842,8 @@ final class TrzszSession: TerminalSession, MainChannelReplacing {
             if relayRebuildRequested {
                 relayRebuildRequested = false
                 #if !CHINA_BUILD
-                let tailnetGenBeforeRebuild = TailnetInAppEngine.shared.runningGeneration
-                let tailnetWasDownBeforeRebuild = wakeOnTailnet && !TailnetGo.isRunning
+                let (tailnetGenBeforeRebuild, runningBeforeRebuild) = tailnetReadiness
+                let tailnetWasDownBeforeRebuild = wakeOnTailnet && !runningBeforeRebuild
                 #else
                 let tailnetGenBeforeRebuild: UInt64 = 0
                 let tailnetWasDownBeforeRebuild = false
@@ -958,8 +959,8 @@ final class TrzszSession: TerminalSession, MainChannelReplacing {
             wasResumed = true
 
             #if !CHINA_BUILD
-            let tailnetRunningGenBeforeAttempt = TailnetInAppEngine.shared.runningGeneration
-            let tailnetWasDownBeforeAttempt = wakeOnTailnet && !TailnetGo.isRunning
+            let (tailnetRunningGenBeforeAttempt, runningBeforeAttempt) = tailnetReadiness
+            let tailnetWasDownBeforeAttempt = wakeOnTailnet && !runningBeforeAttempt
             #else
             let tailnetRunningGenBeforeAttempt: UInt64 = 0
             let tailnetWasDownBeforeAttempt = false
@@ -1056,6 +1057,16 @@ final class TrzszSession: TerminalSession, MainChannelReplacing {
         }
     }
 
+    #if !CHINA_BUILD
+    private var tailnetReadiness: (generation: UInt64, isRunning: Bool) {
+        guard let id = config.sshConfig.tailnet?.profile else {
+            return (TailnetInAppEngine.shared.runningGeneration, TailnetGo.isRunning)
+        }
+        let node = EmbeddedTailnets.shared.nodes.first { $0.profile.id == id }
+        return (node?.runningGeneration ?? 0, node?.status?.isRunning == true)
+    }
+    #endif
+
     /// Sleeps for the given duration in 500ms slices, returning early when
     /// the user closes the tab, the enclosing task is cancelled, or (when
     /// `wakeOnTailnetReady` is set) in-app Tailscale transitions to `Running`.
@@ -1068,10 +1079,12 @@ final class TrzszSession: TerminalSession, MainChannelReplacing {
         tailnetWasDownBeforeAttempt: Bool = false
     ) async -> Bool {
         #if !CHINA_BUILD
-        if wakeOnTailnetReady,
-           TailnetInAppEngine.shared.runningGeneration != tailnetRunningGenBeforeAttempt
-            || (tailnetWasDownBeforeAttempt && TailnetGo.isRunning) {
-            return true
+        if wakeOnTailnetReady {
+            let readiness = tailnetReadiness
+            if readiness.generation != tailnetRunningGenBeforeAttempt
+                || (tailnetWasDownBeforeAttempt && readiness.isRunning) {
+                return true
+            }
         }
         #endif
         @MainActor final class WakeFlag { var woken = false }
@@ -1087,12 +1100,14 @@ final class TrzszSession: TerminalSession, MainChannelReplacing {
             }
         }
         #if !CHINA_BUILD
+        let profileID = config.sshConfig.tailnet?.profile
         let observer: NSObjectProtocol? = wakeOnTailnetReady
             ? NotificationCenter.default.addObserver(
                 forName: TailnetInAppEngine.didBecomeRunningNotification,
                 object: nil,
                 queue: .main
-            ) { _ in
+            ) { notification in
+                guard (notification.object as? UUID) == profileID else { return }
                 MainActor.assumeIsolated {
                     wakeFlag.woken = true
                     sleepTask.cancel()
@@ -1306,6 +1321,7 @@ final class TrzszSession: TerminalSession, MainChannelReplacing {
         let transport = try TrzszGoTransport(
             host: host,
             port: serverInfo.port,
+            tailnet: config.sshConfig.tailnet,
             serverInfo: serverInfo,
             mtu: effectiveTransportMTU ?? config.mtu,
             connectTimeoutSec: config.connectTimeoutSec,
@@ -2411,7 +2427,8 @@ extension TrzszSession {
     /// from poisoning future transfers from this sender tab when no failure
     /// ack is delivered.
     func reserveCredentialsForTransferPayload() -> TrzszSessionCredentials? {
-        guard let originalCredentials = savedCredentials,
+        // Older receivers silently discard the device-local tailnet selection.
+        guard config.sshConfig.tailnet == nil, let originalCredentials = savedCredentials,
               originalCredentials.sessionID != nil else {
             return nil
         }

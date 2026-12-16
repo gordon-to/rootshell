@@ -25,21 +25,23 @@ struct HostKeyValidationRequest: Sendable {
     var label: String? = nil
     /// Appended to the message (the SSHFP verdict).
     var note: String? = nil
+    var displayEndpoint: String? = nil
 
     var isKeyChanged: Bool { previouslyTrusted != nil }
 
     var message: String {
         let prefix = label.map { "\($0)\n" } ?? ""
         let suffix = note.map { "\n\n\($0)" } ?? ""
+        let endpoint = displayEndpoint ?? "\(hostname):\(port)"
         let body: String
         if let previouslyTrusted {
-            body = "The host key for \(hostname):\(port) has changed. " +
+            body = "The host key for \(endpoint) has changed. " +
                 "This could indicate a man-in-the-middle attack!\n\n" +
                 "Previously Trusted:\n\(previouslyTrusted)\n\n" +
                 "New Key Received:\n\(fingerprint)"
         } else {
             body = "Do you want to trust this host?\n\n" +
-                "Host: \(hostname):\(port)\n" +
+                "Host: \(endpoint)\n" +
                 "Key Type: \(keyType)\n\n" +
                 "Fingerprint:\n\(fingerprint)"
         }
@@ -90,7 +92,8 @@ struct HostKeyValidationRequest: Sendable {
             publicKeyData: publicKeyData,
             previouslyTrusted: known?.fingerprint,
             label: label,
-            note: note)
+            note: note,
+            displayEndpoint: displayEndpoint)
     }
 }
 

@@ -1,0 +1,149 @@
+diff --git a/iosbridge/tailnet.go b/iosbridge/tailnet.go
+index b6e7012..dca56a5 100644
+--- a/iosbridge/tailnet.go
++++ b/iosbridge/tailnet.go
+@@ -59,2 +59,4 @@ func tailnetDefaultInterfaceChanged(name string) {
+-	if b, ok := currentTailnetBackend().(*inAppTailnet); ok {
+-		b.core.NetMon.InjectEvent()
++	for _, backend := range activeTailnets() {
++		if b, ok := backend.(*inAppTailnet); ok {
++			b.core.NetMon.InjectEvent()
++		}
+@@ -64,0 +67,7 @@ func tailnetResetSockets() error {
++	for _, backend := range activeTailnets() {
++		if b, ok := backend.(*inAppTailnet); ok && backend != currentTailnetBackend() {
++			if err := b.core.ResetSockets(); err != nil {
++				tailnetLogf("reset additional tailnet: %v", err)
++			}
++		}
++	}
+diff --git a/iosbridge/tailnet_api.go b/iosbridge/tailnet_api.go
+index 418401f..7e99151 100644
+--- a/iosbridge/tailnet_api.go
++++ b/iosbridge/tailnet_api.go
+@@ -131,2 +131,2 @@ var (
+-	tailnetMu  sync.Mutex
+-	tailnetCur tailnetBackend
++	tailnetMu sync.Mutex
++	tailnets  = make(map[string]tailnetBackend)
+@@ -135,0 +136,10 @@ func currentTailnetBackend() tailnetBackend {
++	return profileBackend("")
++}
++
++func profileBackend(id string) tailnetBackend {
++	tailnetMu.Lock()
++	defer tailnetMu.Unlock()
++	return tailnets[id]
++}
++
++func activeTailnets() []tailnetBackend {
+@@ -138 +148,5 @@ func currentTailnetBackend() tailnetBackend {
+-	return tailnetCur
++	active := make([]tailnetBackend, 0, len(tailnets))
++	for _, b := range tailnets {
++		active = append(active, b)
++	}
++	return active
+@@ -146,0 +161,4 @@ func TailnetStart(configJSON string, store TailnetStateStore, callback TailnetCa
++	return TailnetProfileStart("", configJSON, store, callback)
++}
++
++func TailnetProfileStart(id, configJSON string, store TailnetStateStore, callback TailnetCallback) error {
+@@ -159 +177 @@ func TailnetStart(configJSON string, store TailnetStateStore, callback TailnetCa
+-	if tailnetCur != nil {
++	if tailnets[id] != nil {
+@@ -166 +184 @@ func TailnetStart(configJSON string, store TailnetStateStore, callback TailnetCa
+-	tailnetCur = b
++	tailnets[id] = b
+@@ -171,0 +190,4 @@ func TailnetStop() {
++	TailnetProfileStop("")
++}
++
++func TailnetProfileStop(id string) {
+@@ -173,2 +195,2 @@ func TailnetStop() {
+-	b := tailnetCur
+-	tailnetCur = nil
++	b := tailnets[id]
++	delete(tailnets, id)
+@@ -189 +211,5 @@ func TailnetLogin() error {
+-	b := currentTailnetBackend()
++	return TailnetProfileLogin("")
++}
++
++func TailnetProfileLogin(id string) error {
++	b := profileBackend(id)
+@@ -198 +224,5 @@ func TailnetLogout() error {
+-	b := currentTailnetBackend()
++	return TailnetProfileLogout("")
++}
++
++func TailnetProfileLogout(id string) error {
++	b := profileBackend(id)
+@@ -231 +261,5 @@ func tailnetRoute(host string) (tailnetBackend, netip.Addr, bool) {
+-	b := currentTailnetBackend()
++	return profileRoute("", host)
++}
++
++func profileRoute(id, host string) (tailnetBackend, netip.Addr, bool) {
++	b := profileBackend(id)
+@@ -244 +278,5 @@ func TailnetResolve(host string) string {
+-	if _, addr, ok := tailnetRoute(host); ok {
++	return TailnetProfileResolve("", host)
++}
++
++func TailnetProfileResolve(id, host string) string {
++	if _, addr, ok := profileRoute(id, host); ok {
+@@ -250,0 +289,4 @@ func tailnetTarget(host string, port int) (tailnetBackend, netip.AddrPort, error
++	return profileTarget("", host, port)
++}
++
++func profileTarget(id, host string, port int) (tailnetBackend, netip.AddrPort, error) {
+@@ -254 +296 @@ func tailnetTarget(host string, port int) (tailnetBackend, netip.AddrPort, error
+-	b, addr, ok := tailnetRoute(host)
++	b, addr, ok := profileRoute(id, host)
+@@ -256 +298 @@ func tailnetTarget(host string, port int) (tailnetBackend, netip.AddrPort, error
+-		if currentTailnetBackend() == nil {
++		if profileBackend(id) == nil {
+@@ -274 +316,5 @@ func TailnetDialTCP(host string, port int, timeoutMs int) (int, error) {
+-	b, dst, err := tailnetTarget(host, port)
++	return TailnetProfileDialTCP("", host, port, timeoutMs)
++}
++
++func TailnetProfileDialTCP(id, host string, port int, timeoutMs int) (int, error) {
++	b, dst, err := profileTarget(id, host, port)
+@@ -310 +356,5 @@ func TailnetDialUDP(host string, remotePort int, localPort int, timeoutMs int) (
+-	b, dst, err := tailnetTarget(host, remotePort)
++	return TailnetProfileDialUDP("", host, remotePort, localPort, timeoutMs)
++}
++
++func TailnetProfileDialUDP(id, host string, remotePort int, localPort int, timeoutMs int) (int, error) {
++	b, dst, err := profileTarget(id, host, remotePort)
+@@ -359,2 +409,2 @@ const tailnetPacketSize = 1200
+-func useTailnetForTransport(opts *tsshd.UdpClientOptions, host string) {
+-	if !tailnetBuilt {
++func useTailnetForTransport(opts *tsshd.UdpClientOptions, host, profile string) {
++	if !tailnetBuilt && profile == "" {
+@@ -363 +413,5 @@ func useTailnetForTransport(opts *tsshd.UdpClientOptions, host string) {
+-	if _, _, ok := tailnetRoute(host); ok {
++	id := profile
++	if id == "primary" {
++		id = ""
++	}
++	if _, _, ok := profileRoute(id, host); ok || profile != "" {
+@@ -376 +430 @@ func useTailnetForTransport(opts *tsshd.UdpClientOptions, host string) {
+-			b, ip, ok := tailnetRoute(h)
++			b, ip, ok := profileRoute(id, h)
+@@ -377,0 +432,3 @@ func useTailnetForTransport(opts *tsshd.UdpClientOptions, host string) {
++				if profile != "" {
++					return nil, fmt.Errorf("%s is not reachable through the selected tailnet", h)
++				}
+diff --git a/iosbridge/transport.go b/iosbridge/transport.go
+index 1eb6a3b..914caca 100644
+--- a/iosbridge/transport.go
++++ b/iosbridge/transport.go
+@@ -105,0 +106,2 @@ type TransportConfig struct {
++	TailnetProfile string
++
+@@ -518 +520 @@ func connectTransport(config *TransportConfig, proxy *Transport) (*Transport, er
+-		useTailnetForTransport(opts, config.Host)
++		useTailnetForTransport(opts, config.Host, config.TailnetProfile)
