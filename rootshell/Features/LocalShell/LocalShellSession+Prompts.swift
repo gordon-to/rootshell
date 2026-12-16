@@ -103,7 +103,7 @@ extension LocalShellSession {
             let config = context.partialConfig.toSSHConfig(password: password)
 
             // Store password for potential saving after successful connection
-            pendingPasswordToSave = (host: context.partialConfig.host, port: context.partialConfig.port,
+            pendingPasswordToSave = (host: config.identityHost, port: context.partialConfig.port,
                                      username: context.partialConfig.username, password: password)
 
             Task { @MainActor in
@@ -158,7 +158,7 @@ extension LocalShellSession {
             let moshConfig = partialConfig.toMoshConfig(password: password)
 
             // Store password for potential saving after successful connection
-            pendingPasswordToSave = (host: partialConfig.sshPartialConfig.host,
+            pendingPasswordToSave = (host: moshConfig.sshConfig.identityHost,
                                      port: partialConfig.sshPartialConfig.port,
                                      username: partialConfig.sshPartialConfig.username,
                                      password: password)
@@ -206,7 +206,7 @@ extension LocalShellSession {
             let trzszConfig = partialConfig.toTrzszConfig(password: password)
 
             // Store password for potential saving after successful connection
-            pendingPasswordToSave = (host: partialConfig.sshPartialConfig.host,
+            pendingPasswordToSave = (host: trzszConfig.sshConfig.identityHost,
                                      port: partialConfig.sshPartialConfig.port,
                                      username: partialConfig.sshPartialConfig.username,
                                      password: password)

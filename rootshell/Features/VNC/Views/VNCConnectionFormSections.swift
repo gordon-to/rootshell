@@ -35,6 +35,7 @@ enum VNCJumpSelection: String, CaseIterable {
 /// connect form and the profile editor share one source of truth.
 struct VNCFormState: Hashable {
     var hostname: String = ""
+    var tailnet: EmbeddedTailnetID?
     var port: String = "5900"
     var username: String = ""
     var password: String = ""
@@ -83,6 +84,7 @@ struct VNCFormState: Hashable {
     /// browse selection).
     init(config: VNCConnectionConfig) {
         hostname = config.host
+        tailnet = config.tailnet
         port = "\(config.port)"
         username = config.username ?? ""
         security = config.security
@@ -160,6 +162,7 @@ struct VNCFormState: Hashable {
 
         // Jump requirements only apply to the TCP quality modes.
         guard quality != .adaptive else { return true }
+        guard tailnet == nil || jumpSelection == .none else { return false }
 
         switch jumpSelection {
         case .none:
@@ -258,6 +261,7 @@ struct VNCFormState: Hashable {
 
         return VNCConnectionConfig(
             host: trimmedHost,
+            tailnet: tailnet,
             port: portNum,
             username: trimmedUsername.isEmpty ? nil : trimmedUsername,
             quality: quality,
@@ -384,6 +388,9 @@ struct VNCConnectionFormSections: View {
                     .autocapitalization(.none)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
+                EmbeddedTailnetPicker(selection: $form.tailnet)
+                    .disabled(form.quality != .adaptive && form.jumpSelection != .none)
+                    .onChange(of: form.tailnet) { form.password = "" }
 
                 HStack {
                     Text("Port")
@@ -399,6 +406,7 @@ struct VNCConnectionFormSections: View {
                         Text(system.displayName).tag(system)
                     }
                 }
+                .disabled(form.tailnet != nil)
                 Text("Choose Linux for Linux desktops shared with Apple's protocol, such as wayshare on Hyprland, so Option sends Alt.")
                     .font(.caption)
                     .foregroundStyle(.secondary)

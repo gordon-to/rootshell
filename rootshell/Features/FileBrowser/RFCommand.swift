@@ -1194,7 +1194,7 @@ final class RFCommand {
         switch config.authMethod {
         case .savedPassword:
             // Try to resolve from Keychain first
-            if SSHPasswordManager.shared.hasPassword(host: config.host, port: config.port, username: config.username) {
+            if SSHPasswordManager.shared.hasPassword(host: config.identityHost, port: config.port, username: config.username) {
                 // Have saved password — resolve and connect
                 beginConnecting(config.host)
                 Task { [weak self] in

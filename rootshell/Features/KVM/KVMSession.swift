@@ -290,6 +290,7 @@ final class KVMSession {
             jump: config.jump,
             jumpProfile: jumpProfile,
             host: config.host,
+            tailnet: config.tailnet,
             onHostKeyValidation: onHostKeyValidation)
         if let transport = providers.transport {
             phaseDescription = String(localized: "Opening tunnel…")

@@ -6,6 +6,7 @@ extension SerializableConnectionConfig {
     /// inline SSH config needs stripping, routed through SSHConfigSafe.
     nonisolated struct VNCConfigSafe: Codable, Equatable, Sendable {
         let host: String
+        let tailnet: EmbeddedTailnetID?
         let port: Int
         let username: String?
         let quality: VNCConnectionConfig.QualityMode
@@ -43,6 +44,7 @@ extension SerializableConnectionConfig {
 
         init(from config: VNCConnectionConfig) {
             self.host = config.host
+            self.tailnet = config.tailnet
             self.port = config.port
             self.username = config.username
             self.quality = config.quality
@@ -91,6 +93,7 @@ extension SerializableConnectionConfig {
             }
             return VNCConnectionConfig(
                 host: host,
+                tailnet: tailnet,
                 port: port,
                 username: username,
                 quality: quality,

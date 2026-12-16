@@ -18,6 +18,7 @@ import Foundation
 /// protocol never leaks into the other protocol's Keychain entry.
 struct ConnectionEndpoint {
     var host: String = ""
+    var tailnet: EmbeddedTailnetID?
     var username: String = ""
 
     /// Jump hops in order, never carrying a typed password.
@@ -31,13 +32,14 @@ struct ConnectionEndpoint {
 
     /// Nothing here is worth preserving.
     var isBlank: Bool {
-        host.isEmpty && username.isEmpty && jumpHops.isEmpty
+        tailnet == nil && host.isEmpty && username.isEmpty && jumpHops.isEmpty
     }
 
     /// Compares only the fields carry-over writes, which is how an untouched
     /// destination is told apart from one the user has since edited.
     func matchesCarriedFields(of other: ConnectionEndpoint) -> Bool {
         host == other.host
+            && tailnet == other.tailnet
             && username == other.username
             && jumpHops.map(\.carriedFields) == other.jumpHops.map(\.carriedFields)
     }
@@ -73,6 +75,7 @@ struct ConnectionEndpointCarryOver {
         }
 
         destination.host = source.host.trimmingCharacters(in: .whitespacesAndNewlines)
+        destination.tailnet = source.tailnet
         destination.username = source.username.trimmingCharacters(in: .whitespacesAndNewlines)
 
         // The jump chain transfers as a whole or not at all: a half-filled
@@ -102,6 +105,7 @@ extension VNCFormState {
         get {
             ConnectionEndpoint(
                 host: hostname,
+                tailnet: tailnet,
                 username: username,
                 jumpHops: jumpSelection == .manual ? [manualJumpDraft] : [],
                 hasHostBoundSecret: !password.isEmpty
@@ -111,6 +115,7 @@ extension VNCFormState {
         }
         set {
             hostname = newValue.host
+            tailnet = newValue.tailnet
             username = newValue.username
 
             // A jump pointing at a saved profile is the user's own choice.

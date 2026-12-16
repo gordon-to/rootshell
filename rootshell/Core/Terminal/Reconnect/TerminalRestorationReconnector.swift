@@ -52,7 +52,7 @@ enum TerminalRestorationReconnector {
             chain[index].authMethod = .savedPassword
         }
         if case .password(let pwd) = sshConfig.authMethod, pwd.isEmpty {
-            guard SSHPasswordManager.shared.hasPassword(host: sshConfig.host, port: sshConfig.port,
+            guard SSHPasswordManager.shared.hasPassword(host: sshConfig.identityHost, port: sshConfig.port,
                                                         username: sshConfig.username) else { return false }
             sshConfig.authMethod = .savedPassword
         }

@@ -91,9 +91,11 @@ nonisolated final class DirectUpstream: BrowserUpstream {
 nonisolated final class TailnetUpstream: BrowserUpstream {
     let label = "Tailscale"
     private let exitNodeID: String?
+    private let profile: UUID?
 
-    init(exitNodeID: String? = nil) {
+    init(exitNodeID: String? = nil, profile: UUID? = nil) {
         self.exitNodeID = exitNodeID
+        self.profile = profile
     }
 
     func dial(host: String, port: Int, bridge: ChannelBridge) async throws -> Channel {
@@ -101,7 +103,10 @@ nonisolated final class TailnetUpstream: BrowserUpstream {
         throw BrowserUpstreamError.unreachable(String(localized: "Tailscale is not available in this build.", comment: "Browser route error"))
         #else
         let fd: Int32
-        if let exitNodeID {
+        if let profile {
+            let ip = try await EmbeddedTailnetID.additional(profile).resolve(host)
+            fd = try await TailnetGo.dialTCP(host: ip, port: port, timeout: .seconds(15), profile: profile)
+        } else if let exitNodeID {
             // Pass the hostname through untouched. The ordinary dialer may
             // resolve it locally or through a different, app-wide exit node.
             guard TailnetRouting.shared.state.enabled else {

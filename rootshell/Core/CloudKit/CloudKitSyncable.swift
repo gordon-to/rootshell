@@ -118,6 +118,7 @@ extension SSHConnectionHistoryEntry: CloudKitSyncable {
         // an outside contributor cannot perform, and the envelope exists
         // precisely so later fields do not.
         let envelope = HistoryExtensionPayload(terminalType: terminalType,
+                                               tailnet: tailnet,
                                                multiplexerSessionName: multiplexerSessionName,
                                                zmxAutoEnable: zmxAutoEnable,
                                                herdrAutoMode: herdrAutoMode,
@@ -258,6 +259,8 @@ extension SSHConnectionHistoryEntry: CloudKitSyncable {
         // predates the envelope (nil version) or predates an individual member
         // added in a later version.
         entry.syncCarriedExtensions = extensionPayload != nil
+        entry.tailnet = extensionPayload?.tailnet
+        guard record.recordID.recordName == Self.recordName(for: entry) else { return nil }
         entry.syncEnvelopeVersion = extensionPayload?.version
         return entry
     }

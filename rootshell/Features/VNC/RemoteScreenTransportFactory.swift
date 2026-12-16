@@ -31,8 +31,20 @@ enum RemoteScreenTransportFactory {
         jump: VNCConnectionConfig.Jump,
         jumpProfile: ConnectionProfile?,
         host: String,
+        tailnet: EmbeddedTailnetID? = nil,
         onHostKeyValidation: (@Sendable (HostKeyValidationRequest) async -> HostKeyValidationResult)?
     ) async throws -> Providers {
+        if let tailnet {
+            guard case .none = jump else { throw EmbeddedTailnetID.RouteConflict() }
+            #if !CHINA_BUILD
+            let ip = try await tailnet.resolve(host)
+            return Providers(
+                transport: { _, port in TailnetVNCTransport(host: ip, port: port, tailnet: tailnet) },
+                datagram: TailnetVNCTransport.datagramProvider(tailnet: tailnet))
+            #else
+            throw EmbeddedTailnetID.unavailable
+            #endif
+        }
         switch jump {
         case .none:
             #if !CHINA_BUILD
@@ -40,7 +52,7 @@ enum RemoteScreenTransportFactory {
             if let ip = await TailnetDialer.route(host) {
                 return Providers(
                     transport: { _, port in TailnetVNCTransport(host: ip, port: port) },
-                    datagram: TailnetVNCTransport.datagramProvider)
+                    datagram: TailnetVNCTransport.datagramProvider())
             }
             #endif
             return Providers()
@@ -112,7 +124,7 @@ enum RemoteScreenTransportFactory {
         // password when one exists (same as connectToProfile).
         if case .password(let pwd) = working.authMethod, pwd.isEmpty,
            SSHPasswordManager.shared.hasPassword(
-               host: working.host, port: working.port, username: working.username
+               host: working.identityHost, port: working.port, username: working.username
            ) {
             working.authMethod = .savedPassword
         }

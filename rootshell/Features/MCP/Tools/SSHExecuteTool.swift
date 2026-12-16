@@ -111,6 +111,9 @@ struct SSHExecuteTool: MCPTool {
         let matches = historyManager.getSuggestions(matching: hostSpec, mode: .substring)
 
         if let entry = matches.first {
+            guard !matches.contains(where: { $0.host == entry.host && $0.tailnet != entry.tailnet }) else {
+                throw MCPError.sshConnectionFailed("This host matches more than one tailnet. Choose a unique destination.")
+            }
             // Found in history - use stored config
             return buildSSHConfig(from: entry)
         }
@@ -224,6 +227,7 @@ struct SSHExecuteTool: MCPTool {
         // Use cached IP for .local hostnames
         config.cachedIP = entry.cachedIP
 
+        config.tailnet = entry.tailnet
         return config
     }
 

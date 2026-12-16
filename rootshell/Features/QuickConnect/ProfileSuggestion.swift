@@ -37,6 +37,10 @@ struct ProfileSuggestion: QuickConnectSuggestion {
     var detailText: String? {
         var parts: [String] = []
 
+        if let tailnet = profile.embeddedTailnet {
+            parts.append(tailnet.displayName)
+        }
+
         if profile.connectionProtocol == .local {
             parts.append(profile.displayString)
         }

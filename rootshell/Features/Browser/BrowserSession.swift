@@ -236,9 +236,10 @@ final class BrowserSession {
         // A restored route can predate the first peer list. Resolve its name
         // when the connection occurs, after the on-demand engine has started.
         let label: String
-        if case .exitNode = route {
+        switch route {
+        case .exitNode, .embeddedTailnet:
             label = routeLabel
-        } else {
+        default:
             label = holder.state.upstream?.label ?? routeLabel
         }
         let entry: BrowserConnectionEvent
@@ -307,6 +308,8 @@ final class BrowserSession {
             return DirectUpstream(path: path)
         case .tailnet:
             return TailnetUpstream()
+        case .embeddedTailnet(let id):
+            return TailnetUpstream(profile: id)
         case .exitNode(let id):
             return TailnetUpstream(exitNodeID: id)
         case .sshProfile(let id, let firstHop):
@@ -330,6 +333,13 @@ final class BrowserSession {
             return path.shortName
         case .tailnet:
             return "Tailscale"
+        case .embeddedTailnet(let id):
+            #if !CHINA_BUILD
+            if let node = EmbeddedTailnets.shared.nodes.first(where: { $0.profile.id == id }) {
+                return node.profile.name
+            }
+            #endif
+            return String(localized: "Unavailable tailnet")
         case .exitNode(let id):
             #if CHINA_BUILD
             let name = id

@@ -209,6 +209,7 @@ struct VNCConnectionConfig: Codable, Hashable, Sendable {
 
     /// Hostname or IP address of the VNC server.
     var host: String
+    var tailnet: EmbeddedTailnetID?
 
     /// TCP port (default 5900).
     var port: Int
@@ -270,6 +271,7 @@ struct VNCConnectionConfig: Codable, Hashable, Sendable {
 
     init(
         host: String,
+        tailnet: EmbeddedTailnetID? = nil,
         port: Int = 5900,
         username: String? = nil,
         quality: QualityMode = .adaptive,
@@ -290,6 +292,7 @@ struct VNCConnectionConfig: Codable, Hashable, Sendable {
         preDisconnectAction: VNCPreDisconnectAction = VNCPreDisconnectAction()
     ) {
         self.host = host
+        self.tailnet = tailnet
         self.port = port
         self.username = username
         self.quality = quality
@@ -313,7 +316,7 @@ struct VNCConnectionConfig: Codable, Hashable, Sendable {
     // MARK: - Codable (backward-compatible)
 
     private enum CodingKeys: String, CodingKey {
-        case host, port, username, quality, highPerformanceBandwidth, security, sessionPreference
+        case host, tailnet, port, username, quality, highPerformanceBandwidth, security, sessionPreference
         case streamResolution
         case displaySizingModeRaw, displayModeRaw
         case enableRemoteAudio, syncVideoToAudio, promptForLoginPasswordAtLoginWindow
@@ -328,6 +331,7 @@ struct VNCConnectionConfig: Codable, Hashable, Sendable {
         // every field independently so one field written by a newer or older
         // build cannot erase the otherwise usable connection configuration.
         host = Self.lossyString(in: container, forKey: .host) ?? ""
+        tailnet = try container.decodeIfPresent(EmbeddedTailnetID.self, forKey: .tailnet)
         port = Self.lossyInt(in: container, forKey: .port) ?? 5900
         username = Self.lossyString(in: container, forKey: .username)
 
@@ -447,6 +451,7 @@ struct VNCConnectionConfig: Codable, Hashable, Sendable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(host, forKey: .host)
+        try container.encodeIfPresent(tailnet, forKey: .tailnet)
         try container.encode(port, forKey: .port)
         try container.encodeIfPresent(username, forKey: .username)
         try container.encode(quality, forKey: .quality)

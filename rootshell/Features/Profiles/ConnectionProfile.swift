@@ -419,6 +419,21 @@ struct ConnectionProfile: Codable, Identifiable, Hashable, SyncableRecord {
         connectionProtocol == .ssh || connectionProtocol == .mosh || connectionProtocol == .trzsz
     }
 
+    var embeddedTailnet: EmbeddedTailnetID? {
+        switch connectionProtocol {
+        case .ssh, .mosh, .trzsz: return sshConfig.tailnet
+        case .vnc: return vncConfig?.tailnet
+        case .kvm: return kvmConfig?.tailnet
+        case .browser:
+            switch browserConfig?.route {
+            case .tailnet: return .primary
+            case .embeddedTailnet(let id): return .additional(id)
+            default: return nil
+            }
+        case .local: return nil
+        }
+    }
+
     var isAvailableOnCurrentPlatform: Bool {
         connectionProtocol != .local || localConfig?.platform.isAvailable == true
     }
@@ -466,6 +481,7 @@ struct ConnectionProfile: Codable, Identifiable, Hashable, SyncableRecord {
             }
             return VNCConnectionConfig(
                 host: sshConfig.host,
+                tailnet: sshConfig.tailnet,
                 port: sshConfig.port,
                 username: sshConfig.username.isEmpty ? nil : sshConfig.username)
         }
@@ -495,6 +511,7 @@ struct ConnectionProfile: Codable, Identifiable, Hashable, SyncableRecord {
             }
             return KVMConnectionConfig(
                 host: sshConfig.host,
+                tailnet: sshConfig.tailnet,
                 port: sshConfig.port,
                 username: sshConfig.username.isEmpty ? KVMConnectionConfig.defaultUsername : sshConfig.username)
         }
@@ -538,6 +555,7 @@ struct ConnectionProfile: Codable, Identifiable, Hashable, SyncableRecord {
             password: ""
         )
         ssh.authMethod = .none
+        ssh.tailnet = config?.tailnet
         return ssh
     }
 
@@ -551,12 +569,17 @@ struct ConnectionProfile: Codable, Identifiable, Hashable, SyncableRecord {
             password: ""
         )
         ssh.authMethod = .none
+        ssh.tailnet = config?.tailnet
         return ssh
+    }
+
+    var isVPNEgressEligible: Bool {
+        !isDeleted && sshConfig.tailnet == nil && (connectionProtocol == .ssh || connectionProtocol == .trzsz)
     }
 
     /// Whether this profile can be used as a VPN connection.
     var isVPNCapable: Bool {
-        !isDeleted && vpnEnabled && (connectionProtocol == .ssh || connectionProtocol == .trzsz)
+        vpnEnabled && isVPNEgressEligible
     }
 
     /// Short VPN transport label for profile lists.

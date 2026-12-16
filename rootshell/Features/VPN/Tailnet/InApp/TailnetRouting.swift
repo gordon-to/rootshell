@@ -300,9 +300,15 @@ nonisolated enum TailnetDialer {
 
     /// A connected Channel over the tailnet when host belongs to it, else nil.
     /// autoRead stays off, like MPTCPBootstrap, until Citadel installs its handlers.
-    static func channel(host: String, port: Int, timeout: TimeAmount) async throws -> Channel? {
-        guard let ip = await route(host) else { return nil }
-        let fd = try await TailnetGo.dialTCP(host: ip, port: port, timeout: .nanoseconds(timeout.nanoseconds))
+    static func channel(host: String, port: Int, timeout: TimeAmount, tailnet: EmbeddedTailnetID? = nil) async throws -> Channel? {
+        let ip: String
+        if let tailnet {
+            ip = try await tailnet.resolve(host)
+        } else {
+            guard let routed = await route(host) else { return nil }
+            ip = routed
+        }
+        let fd = try await TailnetGo.dialTCP(host: ip, port: port, timeout: .nanoseconds(timeout.nanoseconds), profile: tailnet?.profile)
         do {
             return try await NIOPipeBootstrap(group: MultiThreadedEventLoopGroup.singleton)
                 .channelOption(ChannelOptions.autoRead, value: false)

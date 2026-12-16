@@ -384,7 +384,7 @@ extension MainView {
 
         case .password:
             // Password auth but no password yet - try saved password if available
-            if SSHPasswordManager.shared.hasPassword(host: config.host, port: config.port, username: config.username) {
+            if SSHPasswordManager.shared.hasPassword(host: config.identityHost, port: config.port, username: config.username) {
                 Task { @MainActor in
                     var savedConfig = config
                     savedConfig.authMethod = .savedPassword
@@ -619,7 +619,7 @@ extension MainView {
             do {
                 try SSHPasswordManager.shared.savePassword(
                     password,
-                    host: config.host,
+                    host: config.identityHost,
                     port: config.port,
                     username: config.username
                 )

@@ -559,7 +559,8 @@ struct QuickConnectField: UIViewRepresentable {
 
             // Show current suggestion
             let suggestion = matchingSuggestions[currentSuggestionIndex]
-            let suggestionText = suggestion.displayString
+            let network = suggestion.tailnet.map { " · " + $0.displayName } ?? ""
+            let suggestionText = suggestion.displayString + network
 
             // Display the full suggestion text (with mode indicator if in substring mode)
             if matchingMode == .substring {

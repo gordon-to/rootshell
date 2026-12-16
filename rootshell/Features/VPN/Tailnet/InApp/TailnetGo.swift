@@ -78,25 +78,25 @@ nonisolated enum TailnetGo {
     static func start(configJSON: String, store: TailnetGoStateStore, callback: TailnetGoCallback) async throws {
         try await run {
             var error: NSError?
-            try check(IosbridgeTailnetStart(configJSON, store, callback, &error), error)
+            try check(IosbridgeTailnetProfileStart(store.profile?.uuidString ?? "", configJSON, store, callback, &error), error)
         }
     }
 
-    static func stop() async {
-        _ = try? await run { IosbridgeTailnetStop() }
+    static func stop(profile: UUID? = nil) async {
+        _ = try? await run { IosbridgeTailnetProfileStop(profile?.uuidString ?? "") }
     }
 
-    static func login() async throws {
+    static func login(profile: UUID? = nil) async throws {
         try await run {
             var error: NSError?
-            try check(IosbridgeTailnetLogin(&error), error)
+            try check(IosbridgeTailnetProfileLogin(profile?.uuidString ?? "", &error), error)
         }
     }
 
-    static func logout() async throws {
+    static func logout(profile: UUID? = nil) async throws {
         try await run {
             var error: NSError?
-            try check(IosbridgeTailnetLogout(&error), error)
+            try check(IosbridgeTailnetProfileLogout(profile?.uuidString ?? "", &error), error)
         }
     }
 
@@ -119,17 +119,20 @@ nonisolated enum TailnetGo {
         return ip.isEmpty ? nil : ip
     }
 
-    static func resolve(_ host: String) async -> String? {
-        (try? await run { resolveBlocking(host) }) ?? nil
+    static func resolve(_ host: String, profile: UUID? = nil) async -> String? {
+        try? await run {
+            let ip = IosbridgeTailnetProfileResolve(profile?.uuidString ?? "", host)
+            return ip.isEmpty ? nil : ip
+        }
     }
 
     /// A connected stream socket to host:port over the tailnet. The caller
     /// owns the descriptor.
-    static func dialTCP(host: String, port: Int, timeout: Duration) async throws -> Int32 {
+    static func dialTCP(host: String, port: Int, timeout: Duration, profile: UUID? = nil) async throws -> Int32 {
         try await run {
             var fd = -1
             var error: NSError?
-            try check(IosbridgeTailnetDialTCP(host, port, timeout.milliseconds, &fd, &error), error)
+            try check(IosbridgeTailnetProfileDialTCP(profile?.uuidString ?? "", host, port, timeout.milliseconds, &fd, &error), error)
             return Int32(fd)
         }
     }
@@ -146,11 +149,11 @@ nonisolated enum TailnetGo {
 
     /// A connected datagram socket for a UDP flow to host:remotePort. A
     /// non-zero localPort binds that port on this node.
-    static func dialUDP(host: String, remotePort: Int, localPort: Int = 0, timeout: Duration = .seconds(10)) async throws -> Int32 {
+    static func dialUDP(host: String, remotePort: Int, localPort: Int = 0, timeout: Duration = .seconds(10), profile: UUID? = nil) async throws -> Int32 {
         try await run {
             var fd = -1
             var error: NSError?
-            try check(IosbridgeTailnetDialUDP(host, remotePort, localPort, timeout.milliseconds, &fd, &error), error)
+            try check(IosbridgeTailnetProfileDialUDP(profile?.uuidString ?? "", host, remotePort, localPort, timeout.milliseconds, &fd, &error), error)
             return Int32(fd)
         }
     }
@@ -235,12 +238,19 @@ private extension Duration {
 /// Node state for the in-app engine: the same keychain items the iOS VPN
 /// extension uses, so both modes are one device.
 nonisolated final class TailnetGoStateStore: NSObject, IosbridgeTailnetStateStoreProtocol, @unchecked Sendable {
+    let profile: UUID?
+
+    init(profile: UUID? = nil) {
+        self.profile = profile
+        super.init()
+    }
+
     func readState(_ key: String?) throws -> Data {
-        try TailnetKeychainState.read(key ?? "")
+        try TailnetKeychainState.read(key ?? "", profile: profile)
     }
 
     func writeState(_ key: String?, value: Data?) throws {
-        try TailnetKeychainState.write(key ?? "", value ?? Data())
+        try TailnetKeychainState.write(key ?? "", value ?? Data(), profile: profile)
     }
 }
 

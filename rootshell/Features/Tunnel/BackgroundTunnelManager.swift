@@ -309,7 +309,7 @@ final class BackgroundTunnelManager {
         if let existing = activeTunnels[profile.id] {
             let existingRoute = existing.sshConfig.jumpChain.map { ($0.host, $0.port) }
             let newRoute = profile.sshConfig.jumpChain.map { ($0.host, $0.port) }
-            let sameTarget = existing.sshConfig.host == profile.sshConfig.host
+            let sameTarget = existing.sshConfig.identityHost == profile.sshConfig.identityHost
                 && existing.sshConfig.port == profile.sshConfig.port
                 && existing.connectionProtocol == profile.connectionProtocol
                 && existingRoute.count == newRoute.count

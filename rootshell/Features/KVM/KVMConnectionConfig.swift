@@ -23,6 +23,7 @@ struct KVMConnectionConfig: Codable, Hashable, Sendable {
     static let defaultUsername = "admin"
 
     var host: String
+    var tailnet: EmbeddedTailnetID?
     var port: Int
     var username: String
     var jump: Jump
@@ -46,6 +47,7 @@ struct KVMConnectionConfig: Codable, Hashable, Sendable {
 
     init(
         host: String,
+        tailnet: EmbeddedTailnetID? = nil,
         port: Int = KVMConnectionConfig.defaultPort,
         username: String = KVMConnectionConfig.defaultUsername,
         jump: Jump = .none,
@@ -59,6 +61,7 @@ struct KVMConnectionConfig: Codable, Hashable, Sendable {
         preDisconnectAction: KVMPreDisconnectAction = KVMPreDisconnectAction()
     ) {
         self.host = host
+        self.tailnet = tailnet
         self.port = port
         self.username = username
         self.jump = jump
@@ -75,7 +78,7 @@ struct KVMConnectionConfig: Codable, Hashable, Sendable {
     // MARK: - Codable (lossy per field)
 
     private enum CodingKeys: String, CodingKey {
-        case host, port, username, jump, keyboardToolbar
+        case host, tailnet, port, username, jump, keyboardToolbar
         case automaticallyEnterFullScreen, hostKeyboardLayout, reverseScrolling, computerType
         case promptForHostPasswordAtLoginScreen, preDisconnectAction, automaticallyWakeDisplay
     }
@@ -85,6 +88,7 @@ struct KVMConnectionConfig: Codable, Hashable, Sendable {
         // Synced as an opaque envelope: one field from another build must not
         // erase an otherwise usable configuration.
         host = ((try? container.decodeIfPresent(String.self, forKey: .host)) ?? nil) ?? ""
+        tailnet = try container.decodeIfPresent(EmbeddedTailnetID.self, forKey: .tailnet)
         port = ((try? container.decodeIfPresent(Int.self, forKey: .port)) ?? nil)
             ?? ((try? container.decodeIfPresent(String.self, forKey: .port)) ?? nil).flatMap(Int.init)
             ?? Self.defaultPort
@@ -109,6 +113,7 @@ struct KVMConnectionConfig: Codable, Hashable, Sendable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(host, forKey: .host)
+        try container.encodeIfPresent(tailnet, forKey: .tailnet)
         try container.encode(port, forKey: .port)
         try container.encode(username, forKey: .username)
         try container.encode(jump, forKey: .jump)

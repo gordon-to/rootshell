@@ -144,6 +144,7 @@ struct ProfileEditorSheet: View {
 
     // SSH Config state
     @State private var host: String = ""
+    @State private var tailnet: EmbeddedTailnetID?
     @State private var port: String = "22"
     @State private var username: String = ""
     @State private var authMethod: AuthMethodType = .key
@@ -650,7 +651,7 @@ struct ProfileEditorSheet: View {
 
     @ViewBuilder
     private var sshOptions: some View {
-        jumpHostSection
+        if tailnet == nil || !jumpHops.isEmpty { jumpHostSection }
         agentForwardingSection
         // Mosh's UDP transport doesn't carry Unix-socket forwarding.
         if connectionProtocol != .mosh {
@@ -659,7 +660,7 @@ struct ProfileEditorSheet: View {
         }
         portForwardingSection
         #if !CHINA_BUILD
-        if connectionProtocol != .mosh {
+        if connectionProtocol != .mosh, tailnet == nil {
             vpnSection
         }
         #endif
@@ -778,6 +779,20 @@ struct ProfileEditorSheet: View {
             }
             .themedRow()
             .id(Field.host)
+
+            EmbeddedTailnetPicker(selection: Binding(
+                get: { tailnet },
+                set: { selection in
+                    tailnet = selection
+                    newPassword = ""
+                    hasExistingPassword = SSHPasswordManager.shared.hasPassword(
+                        host: selection?.scopedHost(trimmedHost) ?? trimmedHost,
+                        port: resolvedPort ?? 22, username: trimmedUsername
+                    )
+                }
+            ))
+            .disabled(!jumpHops.isEmpty && tailnet == nil)
+            .themedRow()
 
             VStack(alignment: .leading, spacing: 4) {
                 TextField("Username", text: $username)
@@ -1690,7 +1705,7 @@ struct ProfileEditorSheet: View {
             return
         }
         let key = SSHSavedPassword.makeConnectionKey(
-            host: trimmedHost,
+            host: tailnet?.scopedHost(trimmedHost) ?? trimmedHost,
             port: port,
             username: trimmedUsername
         )
@@ -1824,14 +1839,17 @@ struct ProfileEditorSheet: View {
         if newValue == .kvm {
             if kvmForm.hostname.isEmpty {
                 kvmForm.hostname = oldValue == .vnc ? vncForm.hostname : host
+                kvmForm.jump.tailnet = oldValue == .vnc ? vncForm.tailnet : tailnet
             }
             return
         }
         if oldValue == .kvm {
             if newValue == .vnc, vncForm.hostname.isEmpty {
                 vncForm.hostname = kvmForm.hostname
+                vncForm.tailnet = kvmForm.jump.tailnet
             } else if newValue != .local, newValue != .vnc, host.isEmpty {
                 host = kvmForm.hostname
+                tailnet = kvmForm.jump.tailnet
             }
             return
         }
@@ -1856,6 +1874,7 @@ struct ProfileEditorSheet: View {
     private var sshEndpoint: ConnectionEndpoint {
         ConnectionEndpoint(
             host: host,
+            tailnet: tailnet,
             username: username,
             jumpHops: jumpHops,
             hasHostBoundSecret: hasExistingPassword
@@ -1866,6 +1885,7 @@ struct ProfileEditorSheet: View {
 
     private func applySSHEndpoint(_ endpoint: ConnectionEndpoint) {
         host = endpoint.host
+        tailnet = endpoint.tailnet
         username = endpoint.username
 
         jumpHops = endpoint.jumpHops
@@ -1973,6 +1993,7 @@ struct ProfileEditorSheet: View {
 
             let config = profile.sshConfig
             host = config.host
+            tailnet = config.tailnet
             port = "\(config.port)"
             username = config.username
 
@@ -1983,7 +2004,7 @@ struct ProfileEditorSheet: View {
                 authMethod = .password
                 // Check if password actually exists in Keychain
                 hasExistingPassword = SSHPasswordManager.shared.hasPassword(
-                    host: config.host,
+                    host: config.identityHost,
                     port: config.port,
                     username: config.username
                 )
@@ -2060,6 +2081,7 @@ struct ProfileEditorSheet: View {
             // Use display string as suggested name
             name = entry.displayString
             host = entry.host
+            tailnet = entry.tailnet
             port = "\(entry.port)"
             username = entry.username
 
@@ -2073,7 +2095,7 @@ struct ProfileEditorSheet: View {
                 authMethod = .password
                 // Check if password actually exists in Keychain
                 hasExistingPassword = SSHPasswordManager.shared.hasPassword(
-                    host: entry.host,
+                    host: entry.identityHost,
                     port: entry.port,
                     username: entry.username
                 )
@@ -2197,7 +2219,7 @@ struct ProfileEditorSheet: View {
                 do {
                     try SSHPasswordManager.shared.savePassword(
                         newPassword,
-                        host: targetHost,
+                        host: tailnet?.scopedHost(targetHost) ?? targetHost,
                         port: portNum,
                         username: targetUsername
                     )
@@ -2276,6 +2298,7 @@ struct ProfileEditorSheet: View {
 
         // Update auth method after init
         var finalConfig = sshConfig
+        finalConfig.tailnet = tailnet
         finalConfig.jumpChain = jumpChain
         finalConfig.authMethod = sshAuthMethod
         finalConfig.herdrAutoEnable = enableHerdr

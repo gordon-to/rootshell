@@ -209,6 +209,7 @@ nonisolated struct SerializableConnectionConfig: Codable, Equatable, Sendable {
     /// SSH config with password cleared for safe persistence
     nonisolated struct SSHConfigSafe: Codable, Equatable, Sendable {
         let host: String
+        let tailnet: EmbeddedTailnetID?
         let port: Int
         let username: String
         let authMethod: AuthMethodSafe
@@ -330,9 +331,10 @@ nonisolated struct SerializableConnectionConfig: Codable, Equatable, Sendable {
 
         init(from config: SSHConfig) {
             self.host = config.host
+            self.tailnet = config.tailnet
             self.port = config.port
             self.username = config.username
-            self.cachedIP = config.cachedIP
+            self.cachedIP = config.tailnet == nil ? config.cachedIP : nil
             self.hssShorthand = config.hssShorthand
             self.cloudInstanceLabel = config.cloudInstanceLabel
             self.agentConfig = config.agentConfig
@@ -398,7 +400,8 @@ nonisolated struct SerializableConnectionConfig: Codable, Equatable, Sendable {
                 password: ""
             )
             config.authMethod = authMethod
-            config.cachedIP = cachedIP
+            config.tailnet = tailnet
+            config.cachedIP = tailnet == nil ? cachedIP : nil
             config.hssShorthand = hssShorthand
             config.cloudInstanceLabel = cloudInstanceLabel
             config.agentConfig = agentConfig
@@ -456,6 +459,7 @@ nonisolated struct SerializableConnectionConfig: Codable, Equatable, Sendable {
     /// KVM config safe for persistence; the device password is a Keychain lookup.
     nonisolated struct KVMConfigSafe: Codable, Equatable, Sendable {
         let host: String
+        let tailnet: EmbeddedTailnetID?
         let port: Int
         let username: String
         let jump: VNCConfigSafe.JumpSafe
@@ -471,6 +475,7 @@ nonisolated struct SerializableConnectionConfig: Codable, Equatable, Sendable {
 
         init(from config: KVMConnectionConfig) {
             self.host = config.host
+            self.tailnet = config.tailnet
             self.port = config.port
             self.username = config.username
             self.keyboardToolbar = config.keyboardToolbar
@@ -509,6 +514,7 @@ nonisolated struct SerializableConnectionConfig: Codable, Equatable, Sendable {
             }
             return KVMConnectionConfig(
                 host: host,
+                tailnet: tailnet,
                 port: port,
                 username: username,
                 jump: liveJump,
@@ -852,7 +858,7 @@ nonisolated struct SerializableConnectionConfig: Codable, Equatable, Sendable {
                 if let host = browser.url?.host(), !host.isEmpty { hosts.append(host) }
             // An explicit exit starts the engine on demand without looking
             // up the page hostname on the system network.
-            case .exitNode, .network, .liveSession, .unavailable:
+            case .embeddedTailnet, .exitNode, .network, .liveSession, .unavailable:
                 break
             }
         }

@@ -209,6 +209,7 @@ struct SSHCopyIDCommandParser {
 
         // Check connection history for cached IP
         let historyEntry = SSHConnectionHistoryManager.shared.entries.first { entry in
+            entry.tailnet == nil &&
             entry.host.lowercased() == finalHost.lowercased() &&
             entry.username.lowercased() == finalUsername.lowercased() &&
             entry.port == port
@@ -226,7 +227,7 @@ struct SSHCopyIDCommandParser {
         // Check history for previously-used auth key
         if authKeyID == nil {
             for entry in SSHConnectionHistoryManager.shared.entries {
-                if entry.host.lowercased() == finalHost.lowercased() &&
+                if entry.tailnet == nil && entry.host.lowercased() == finalHost.lowercased() &&
                    entry.username.lowercased() == finalUsername.lowercased() {
                     if case .key(let keyID, let fingerprint) = entry.authType {
                         if SSHKeyManager.shared.resolveKey(id: keyID, fingerprint: fingerprint) != nil {

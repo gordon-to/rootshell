@@ -160,6 +160,7 @@ enum HeadlessSSHExecutor {
         buildJumpAuth: JumpAuthBuilder
     ) async throws -> Connection {
         do {
+            try config.validateTailnetRoute()
             if let jumpConfig = config.jumpHost {
                 return try await connectViaJumpHost(
                     config: config,
@@ -345,15 +346,15 @@ enum HeadlessSSHExecutor {
         // (NWConnection) so Tailscale's NAT/DERP path is set up before the
         // first SYN — POSIX races this for NAT'd targets outside the home
         // network.
-        let resolved = config.cachedIP ?? config.host
+        let resolved = config.tailnet == nil ? (config.cachedIP ?? config.host) : config.host
         let connectHost: String
-        if let cgnatIP = await NetworkAddressUtils.resolveToCGNATIPv4(hostname: resolved) {
+        if config.tailnet == nil, let cgnatIP = await NetworkAddressUtils.resolveToCGNATIPv4(hostname: resolved) {
             connectHost = cgnatIP
         } else {
             connectHost = resolved
         }
         let directChannel = try await MPTCPBootstrap.connectPlainChannel(
-            host: connectHost, port: config.port
+            host: connectHost, port: config.port, tailnet: config.tailnet
         )
         var settings = SSHClientSettings(
             host: connectHost,
@@ -365,6 +366,7 @@ enum HeadlessSSHExecutor {
             hostKeyValidator: SSHConnectionHelper.buildHostKeyValidator(
                 for: config.host,
                 port: config.port,
+                tailnet: config.tailnet,
                 label: logLabel,
                 onValidation: nil
             )

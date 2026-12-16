@@ -174,6 +174,7 @@ Built-in Tailscale is available on iPhone, iPad, and macOS Standalone. It is not
 - **No Tailscale App Needed** - Sign in under Settings → VPN → Tailscale and join your tailnet from rootshell itself, with MagicDNS names, subnet routes, and copyable peer hostnames and IPs
 - **Whole Device (VPN)** - Tailnet addresses become reachable from other apps. Optionally send traffic matching domain, wildcard, IP, or CIDR rules through a saved SSH or tssh host, or route everything else through it, and capture HTTP(S) traffic without leaving the tailnet. Disconnect the separate Tailscale app first
 - **rootshell Only** - Reach the tailnet from SSH, SFTP, Mosh, tssh, and Screen Sharing while another VPN stays connected; other apps are unaffected. Optional exit node with local network access, automatic connection on first use of a tailnet device, and tailnet access for `curl`, `git`, and `ping` in the iOS local shell (or an `ALL_PROXY` proxy for new Mac local shells)
+- **Multiple tailnets** - Connect in **rootshell Only**, then choose **Add tailnet** and sign in. Choose **Embedded tailnet** in a direct SSH, Mosh, tssh, Screen Sharing, or KVM profile, or **Route** in a browser profile. **Automatic** keeps the existing primary tailnet and system routing. A pinned host uses only its selected network, even if another tailnet has the same hostname or IP. Additional sign-ins stay on this device. If you remove one or sync its profile to another device, select a new route before connecting. Whole Device VPN and local shell tools continue to use the primary account.
 - **Browser Exit Nodes** - With rootshell Only enabled, open a browser tab’s **Route** menu and choose a device under **Tailscale Exit Nodes**. Each tab can use a different exit without changing the app-wide setting. If the exit becomes unavailable, the tab stops connecting until the exit returns or you choose another route.
 - **Headscale** - Set a custom coordination server to join a self-hosted Headscale tailnet instead of Tailscale's, and sign in with a pre-auth key instead of the login page
 - **Quick Controls** - Start Tailscale from the VPN widget, Control Center, or the Connect VPN shortcut, and follow uptime and traffic in VPN settings and the Live Activity
@@ -327,14 +328,16 @@ Building rootshell requires:
 - iOS/iPadOS 18.0+, macOS 14.0+, or visionOS 26.0+
 - Xcode 26.4+
 - An Apple Silicon Mac for iOS Simulator builds
+- Go for the embedded Tailscale frameworks (the bridge selects Go 1.27.4)
 
-Clone the repository, open `rootshell.xcodeproj` in Xcode, and let Swift Package Manager resolve the project dependencies:
+Select the full Xcode toolchain. From the root of your checkout, build the embedded Tailscale frameworks before opening the project. The script fetches the pinned bridge and applies the multi-tailnet patch.
 
 ```bash
-git clone https://github.com/kitknox/rootshell.git
-cd rootshell
+scripts/tailnet/build.sh
 open rootshell.xcodeproj
 ```
+
+To test concurrent connections against local control servers, run `scripts/tailnet/build.sh --test`.
 
 The project builds for the Simulator as-is, signed ad-hoc under upstream's
 identifiers — no signing setup needed. Building to a device, or anything that

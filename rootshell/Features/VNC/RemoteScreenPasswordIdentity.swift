@@ -72,7 +72,7 @@ extension VNCConnectionConfig.Jump {
 
     private static func hopsIdentity(_ config: SSHConfig) -> String {
         let hops = config.jumpChain.map { "\($0.username)@\($0.host):\($0.port)" }
-            + ["\(config.username)@\(config.host):\(config.port)"]
+            + ["\(config.username)@\(config.identityHost):\(config.port)"]
         return "ssh " + hops.joined(separator: " > ")
     }
 }
@@ -86,7 +86,7 @@ extension VNCConnectionConfig: RemoteScreenPasswordIdentity {
     var routeJump: Jump { effectiveJump }
 
     var passwordKey: String {
-        "\(legacyPasswordKey) via \(routeJump.passwordRouteIdentity)"
+        "\(tailnet?.scopedHost(legacyPasswordKey) ?? legacyPasswordKey) via \(routeJump.passwordRouteIdentity)"
     }
 }
 
@@ -98,7 +98,7 @@ extension KVMConnectionConfig: RemoteScreenPasswordIdentity {
     var routeJump: Jump { jump }
 
     var passwordKey: String {
-        "\(legacyPasswordKey) via \(routeJump.passwordRouteIdentity)"
+        "\(tailnet?.scopedHost(legacyPasswordKey) ?? legacyPasswordKey) via \(routeJump.passwordRouteIdentity)"
     }
 }
 

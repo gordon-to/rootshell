@@ -20,8 +20,9 @@ nonisolated final class TailnetDatagramSocket: @unchecked Sendable {
     private var closed = false
 
     /// Dials host:port over the tailnet.
-    static func open(host: String, port: Int) async throws -> TailnetDatagramSocket {
-        TailnetDatagramSocket(fd: try await TailnetGo.dialUDP(host: host, remotePort: port))
+    static func open(host: String, port: Int, tailnet: EmbeddedTailnetID? = nil) async throws -> TailnetDatagramSocket {
+        let destination = try await tailnet?.resolve(host) ?? host
+        return TailnetDatagramSocket(fd: try await TailnetGo.dialUDP(host: destination, remotePort: port, profile: tailnet?.profile))
     }
 
     private init(fd: Int32) {

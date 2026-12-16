@@ -215,7 +215,7 @@ extension RexController {
         switch route {
         case .network(.automatic): return .automatic
         #if CHINA_BUILD
-        case .tailnet, .exitNode:
+        case .tailnet, .embeddedTailnet, .exitNode:
             throw RexActionFailure.unsupported("Tailscale is unavailable in this build")
         #endif
         default: return route
@@ -246,7 +246,7 @@ private extension BrowserRoute {
         case .network(.wired): "wired"
         case .network(.neverCellular): "never-cellular"
         case .network(.interface): "interface"
-        case .tailnet: "tailnet"
+        case .tailnet, .embeddedTailnet: "tailnet"
         case .exitNode: "exit-node"
         case .sshProfile: "ssh"
         case .tsshProfile: "tssh"

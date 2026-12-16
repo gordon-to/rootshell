@@ -111,6 +111,7 @@ final class AIAgentExecutor {
         do {
             let finalClient: SSHClient
 
+            try resolvedConfig.validateTailnetRoute()
             if let jumpConfig = resolvedConfig.jumpHost {
                 // Connect via jump host
                 Self.logger.debug("Using jump host: \(jumpConfig.host)")
@@ -174,21 +175,21 @@ final class AIAgentExecutor {
             } else {
                 // Direct connection
                 let auth = try await buildAuthMethod(for: resolvedConfig)
-                let hostKeyValidator = buildHostKeyValidator(for: resolvedConfig.host, port: resolvedConfig.port)
+                let hostKeyValidator = buildHostKeyValidator(for: resolvedConfig.host, port: resolvedConfig.port, tailnet: resolvedConfig.tailnet)
 
                 // Pre-resolve CGNAT IPv4 (prefer cached IP if present from a
                 // previous successful connection) and route through
                 // MPTCPBootstrap for the Tailscale-NAT-safe TCP setup.
                 let connectHost: String
-                if let cachedIP = resolvedConfig.cachedIP {
+                if resolvedConfig.tailnet == nil, let cachedIP = resolvedConfig.cachedIP {
                     connectHost = cachedIP
-                } else if let cgnatIP = await NetworkAddressUtils.resolveToCGNATIPv4(hostname: resolvedConfig.host) {
+                } else if resolvedConfig.tailnet == nil, let cgnatIP = await NetworkAddressUtils.resolveToCGNATIPv4(hostname: resolvedConfig.host) {
                     connectHost = cgnatIP
                 } else {
                     connectHost = resolvedConfig.host
                 }
                 let directChannel = try await MPTCPBootstrap.connectPlainChannel(
-                    host: connectHost, port: resolvedConfig.port
+                    host: connectHost, port: resolvedConfig.port, tailnet: resolvedConfig.tailnet
                 )
                 var settings = SSHClientSettings(
                     host: connectHost,
@@ -445,8 +446,8 @@ final class AIAgentExecutor {
         try await SSHConnectionHelper.buildAuthMethod(for: config)
     }
 
-    private func buildHostKeyValidator(for host: String, port: Int) -> SSHHostKeyValidator {
-        SSHConnectionHelper.buildHostKeyValidator(for: host, port: port, onValidation: onHostKeyValidation)
+    private func buildHostKeyValidator(for host: String, port: Int, tailnet: EmbeddedTailnetID? = nil) -> SSHHostKeyValidator {
+        SSHConnectionHelper.buildHostKeyValidator(for: host, port: port, tailnet: tailnet, onValidation: onHostKeyValidation)
     }
 
     /// Captures stderr and suppresses nonzero status so command output is returned.

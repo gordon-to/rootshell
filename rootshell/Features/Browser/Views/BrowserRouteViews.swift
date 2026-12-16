@@ -43,6 +43,12 @@ struct BrowserRoutePicker: View {
         Section(String(localized: "Tailscale", comment: "Browser route section")) {
             choice(.tailnet, title: String(localized: "Tailnet Only", comment: "Browser route"),
                    detail: String(localized: "Only hosts on your tailnet, or everything through your exit node.", comment: "Browser route detail"))
+            if TailnetRouting.shared.state.rootshellOnly {
+                ForEach(EmbeddedTailnets.shared.nodes, id: \.profile.id) { node in
+                    choice(.embeddedTailnet(node.profile.id), title: node.profile.name,
+                           detail: node.status?.tailnet ?? String(localized: "Only hosts on this tailnet."))
+                }
+            }
         }
         exitNodes
         #endif

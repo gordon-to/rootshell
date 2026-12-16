@@ -76,8 +76,14 @@ struct DualStackResolver {
     static func resolve(
         host: String,
         port: Int,
+        tailnet: EmbeddedTailnetID? = nil,
         timeout: TimeInterval = 5.0
     ) async throws -> ResolvedAddresses {
+        if let tailnet {
+            let ip = try await tailnet.resolve(host)
+            let v6 = ip.contains(":")
+            return ResolvedAddresses(ipv4Address: v6 ? nil : ip, ipv6Address: v6 ? ip : nil, hostname: host, port: port)
+        }
         // If already an IP address, detect family and return
         if let family = detectAddressFamily(host) {
             logger.info("Host '\(host)' is already an IP address (\(family.rawValue))")

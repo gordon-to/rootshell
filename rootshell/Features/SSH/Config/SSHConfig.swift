@@ -131,6 +131,15 @@ struct SSHConfig: Codable, Hashable {
 
     /// The hostname or IP address to connect to
     var host: String
+    var tailnet: EmbeddedTailnetID?
+
+    var identityHost: String { tailnet?.scopedHost(host) ?? host }
+
+    func validateTailnetRoute() throws {
+        if tailnet != nil, jumpHost != nil {
+            throw EmbeddedTailnetID.RouteConflict()
+        }
+    }
 
     /// The port to connect to (default: 22)
     var port: Int = 22
@@ -552,7 +561,7 @@ struct SSHConfig: Codable, Hashable {
 
     /// Connection key for password lookup (format: "host:port:username")
     var connectionKey: String {
-        SSHSavedPassword.makeConnectionKey(host: host, port: port, username: username)
+        SSHSavedPassword.makeConnectionKey(host: identityHost, port: port, username: username)
     }
 
     /// Resolves the auth method by loading saved password if needed
@@ -565,7 +574,7 @@ struct SSHConfig: Codable, Hashable {
         // Resolve target auth
         if case .savedPassword = authMethod {
             let password = try await SSHPasswordManager.shared.loadPassword(
-                host: host,
+                host: identityHost,
                 port: port,
                 username: username
             )
@@ -632,7 +641,7 @@ struct SSHConfig: Codable, Hashable {
             targetAuthValid = basicValid && !pwd.isEmpty
         case .savedPassword:
             // Valid if we have a saved password for this connection
-            targetAuthValid = basicValid && SSHPasswordManager.shared.hasPassword(host: host, port: port, username: username)
+            targetAuthValid = basicValid && SSHPasswordManager.shared.hasPassword(host: identityHost, port: port, username: username)
         case .key(let keyID):
             // Use hint-enhanced resolution for cross-device key support
             let hint = keyResolutionHints?[keyID.uuidString]
@@ -651,7 +660,7 @@ struct SSHConfig: Codable, Hashable {
     // MARK: - Codable (backward-compatible)
 
     private enum CodingKeys: String, CodingKey {
-        case host, port, username, authMethod, cachedIP, jumpHost, extraJumpHosts
+        case host, tailnet, port, username, authMethod, cachedIP, jumpHost, extraJumpHosts
         case hssShorthand, cloudInstanceLabel, agentConfig, gpgAgentConfig, askpassConfig, portForwardConfig
         case tmuxAutoEnable, tmuxAutoMode, herdrAutoEnable, herdrAutoMode, zmxAutoEnable, launchCommand, launchCommandMode, fallbackKeyIDs, keyResolutionHints
         case terminalType, multiplexerSessionName, herdrCoreAutoEnable, rexAutoEnable, rexServerKind, rexSessionJoinMode
@@ -661,6 +670,7 @@ struct SSHConfig: Codable, Hashable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
 
         host = try container.decode(String.self, forKey: .host)
+        tailnet = try container.decodeIfPresent(EmbeddedTailnetID.self, forKey: .tailnet)
         port = try container.decodeIfPresent(Int.self, forKey: .port) ?? 22
         username = try container.decode(String.self, forKey: .username)
         authMethod = try container.decodeIfPresent(AuthMethod.self, forKey: .authMethod) ?? .password("")
@@ -799,7 +809,7 @@ struct SSHConfig: Codable, Hashable {
            TmuxControlModeParser.isEmbeddableSessionName(override) {
             return override
         }
-        let key = TmuxGatewaySessionStore.connectionKey(host: host, port: port, username: username)
+        let key = TmuxGatewaySessionStore.connectionKey(host: identityHost, port: port, username: username)
         if let name = TmuxGatewaySessionStore.lastSessionName(forConnection: key),
            TmuxControlModeParser.isEmbeddableSessionName(name) {
             return name

@@ -72,6 +72,7 @@ struct SSHConnectionView: View {
     
     // Target server fields
     @State private var hostname: String = ""
+    @State private var tailnet: EmbeddedTailnetID?
     @State private var port: String = "22"
     @State private var username: String = ""
     @State private var password: String = ""
@@ -797,6 +798,15 @@ struct SSHConnectionView: View {
                     .autocapitalization(.none)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
+
+                EmbeddedTailnetPicker(selection: Binding(
+                    get: { tailnet },
+                    set: { selection in
+                        selectTailnet(selection)
+                        quickConnectProfile = nil
+                    }
+                ))
+                .disabled(!jumpHops.isEmpty && tailnet == nil)
                 
                 HStack {
                     Text("Port")
@@ -875,8 +885,10 @@ struct SSHConnectionView: View {
     
     private var sshAdvancedSection: some View {
         Section("Advanced") {
-            jumpHostDisclosure
-                .themedRow()
+            if tailnet == nil || !jumpHops.isEmpty {
+                jumpHostDisclosure
+                    .themedRow()
+            }
             
             agentForwardingDisclosure
                 .themedRow()
@@ -1833,14 +1845,22 @@ struct SSHConnectionView: View {
     private var sshEndpoint: ConnectionEndpoint {
         ConnectionEndpoint(
             host: hostname,
+            tailnet: tailnet,
             username: username,
             jumpHops: jumpHops,
             hasHostBoundSecret: !password.isEmpty || jumpHops.contains { !$0.password.isEmpty }
         )
     }
 
+    private func selectTailnet(_ selection: EmbeddedTailnetID?) {
+        guard selection != tailnet else { return }
+        password = ""
+        tailnet = selection
+    }
+
     private func applySSHEndpoint(_ endpoint: ConnectionEndpoint) {
         hostname = endpoint.host
+        selectTailnet(endpoint.tailnet)
         username = endpoint.username
 
         jumpHops = endpoint.jumpHops
@@ -1882,6 +1902,7 @@ struct SSHConnectionView: View {
         
         if let config = initialConfig {
             hostname = config.host
+            selectTailnet(config.tailnet)
             port = "\(config.port)"
             username = config.username
             
@@ -1946,11 +1967,14 @@ struct SSHConnectionView: View {
         if let config = initialConfig, authMethod == .password {
             do {
                 let savedPassword = try await SSHPasswordManager.shared.loadPassword(
-                    host: config.host,
+                    host: config.identityHost,
                     port: config.port,
                     username: config.username
                 )
-                password = savedPassword
+                if tailnet == config.tailnet, password.isEmpty,
+                    currentEndpointIdentity == endpointIdentity(host: config.host, username: config.username, port: config.port) {
+                    password = savedPassword
+                }
             } catch {
                 // No saved password or load failed - leave empty for user to enter
             }
@@ -2110,6 +2134,7 @@ struct SSHConnectionView: View {
         entry.rexSessionJoinMode = entry.rexServerKind == nil ? nil : rexSessionJoinMode
         let extraHops = jumpHops.dropFirst().map { $0.historyHop(relays: relays) }
         entry.extraJumpHops = extraHops.isEmpty ? nil : extraHops
+        entry.tailnet = tailnet
         return entry
     }
     
@@ -2174,9 +2199,9 @@ struct SSHConnectionView: View {
         
         // Lookup cached IP from history for .local hostnames
         let cachedIP: String?
-        if trimmedHost.hasSuffix(".local") {
+        if tailnet == nil, trimmedHost.hasSuffix(".local") {
             cachedIP = historyManager.entries.first(where: {
-                $0.host == trimmedHost && $0.username == trimmedUsername && $0.port == portNum
+                $0.tailnet == nil && $0.host == trimmedHost && $0.username == trimmedUsername && $0.port == portNum
             })?.cachedIP
         } else {
             cachedIP = nil
@@ -2279,6 +2304,7 @@ struct SSHConnectionView: View {
             launchCommandMode: launchCommandMode
         )
         config.jumpChain = jumpChain
+        config.tailnet = tailnet
         config.fallbackKeyIDs = fallbackKeyIDs
         config.herdrAutoEnable = enableHerdr
         config.herdrAutoMode = effectiveHerdrAutoMode
@@ -2318,7 +2344,7 @@ struct SSHConnectionView: View {
             // Don't block connection on password save failure
             _ = try? SSHPasswordManager.shared.savePassword(
                 password,
-                host: trimmedHost,
+                host: config.identityHost,
                 port: portNum,
                 username: trimmedUsername
             )
@@ -2338,6 +2364,7 @@ struct SSHConnectionView: View {
         
         // Preserve the profile's theme and provenance when its populated form opens.
         if var profile = quickConnectProfile,
+           profile.sshConfig.tailnet == config.tailnet,
            profile.sshConfig.host == config.host,
            profile.sshConfig.username == config.username,
            profile.connectionProtocol == connectionProtocol,
@@ -2395,6 +2422,7 @@ struct SSHConnectionView: View {
             // Look for matching entry to restore auth method
             let portNum = Int(port) ?? 22
             let matchingEntry = historyManager.entries.first {
+                $0.tailnet == tailnet &&
                 $0.host == hostname &&
                 $0.username == username &&
                 $0.port == portNum
@@ -2421,7 +2449,8 @@ struct SSHConnectionView: View {
         let normalizedHost = host.trimmingCharacters(in: .whitespaces).lowercased()
         guard !normalizedHost.isEmpty else { return nil }
         // Username case is preserved: POSIX accounts are case-sensitive.
-        return "\(username)@\(normalizedHost):\(port)"
+        let scoped = tailnet?.scopedHost(normalizedHost) ?? normalizedHost
+        return "\(username)@\(scoped):\(port)"
     }
 
     /// Identity of whatever the form's target fields currently describe. Only
@@ -2636,6 +2665,7 @@ struct SSHConnectionView: View {
     }
     
     private func handleSuggestionAccepted(_ entry: SSHConnectionHistoryEntry) {
+        selectTailnet(entry.tailnet)
         // Restore protocol from history if stored
         // Don't override with default if nil - preserve any value detected from text prefix
         if let entryProtocol = entry.connectionProtocol {
@@ -2674,11 +2704,14 @@ struct SSHConnectionView: View {
             Task {
                 do {
                     let savedPassword = try await SSHPasswordManager.shared.loadPassword(
-                        host: entry.host,
+                        host: entry.identityHost,
                         port: entry.port,
                         username: entry.username
                     )
-                    password = savedPassword
+                    if tailnet == entry.tailnet, password.isEmpty,
+                        currentEndpointIdentity == endpointIdentity(host: entry.host, username: entry.username, port: entry.port) {
+                        password = savedPassword
+                    }
                 } catch {
                     // No saved password or load failed - leave empty for user to enter
                 }
@@ -2760,6 +2793,7 @@ struct SSHConnectionView: View {
     private func handleProfileAccepted(_ profile: ConnectionProfile) {
         quickConnectProfile = profile
         let config = profile.sshConfig
+        selectTailnet(config.tailnet)
         
         // Set protocol from profile
         connectionProtocol = profile.connectionProtocol
@@ -2791,7 +2825,7 @@ struct SSHConnectionView: View {
 
         // Always check for a saved password, regardless of recorded auth type
         if authMethod == .password {
-            let host = config.host
+            let host = config.identityHost
             let port = config.port
             let username = config.username
             Task {
@@ -2801,7 +2835,10 @@ struct SSHConnectionView: View {
                         port: port,
                         username: username
                     )
-                    password = savedPassword
+                    if tailnet == config.tailnet, password.isEmpty,
+                        currentEndpointIdentity == endpointIdentity(host: config.host, username: config.username, port: config.port) {
+                        password = savedPassword
+                    }
                 } catch {
                     // No saved password or load failed - leave empty for user to enter
                 }
@@ -2872,6 +2909,7 @@ struct SSHConnectionView: View {
                 }
                 
             case .cloudInstance:
+                selectTailnet(nil)
                 // Store the cloud instance label for use in tab name
                 // displayString is the VM label (e.g., "gpu1")
                 selectedCloudInstanceLabel = suggestion.displayString
@@ -2883,7 +2921,7 @@ struct SSHConnectionView: View {
                     // Look for history entries with the same host (IP address)
                     // entries is sorted by lastUsed descending, so first match is most recent
                     // Prefer entries with connectionProtocol set (newer format) over legacy nil entries
-                    let matchingEntries = historyManager.entries.filter { $0.host == host }
+                    let matchingEntries = historyManager.entries.filter { $0.tailnet == nil && $0.host == host }
                     let matchingEntry = matchingEntries.first(where: { $0.connectionProtocol != nil })
                     ?? matchingEntries.first
                     if let matchingEntry {
@@ -2898,6 +2936,7 @@ struct SSHConnectionView: View {
                 }
                 
             case .localNetwork:
+                selectTailnet(nil)
                 // Clear cloud instance label for local network entries
                 selectedCloudInstanceLabel = nil
 
@@ -2919,8 +2958,8 @@ struct SSHConnectionView: View {
                     let hostWithoutLocal = hostLower.replacingOccurrences(of: ".local", with: "")
                     
                     let matchingEntries = historyManager.entries.filter {
-                        $0.host.lowercased() == hostLower ||
-                        $0.host.lowercased() == hostWithoutLocal
+                        $0.tailnet == nil && ($0.host.lowercased() == hostLower ||
+                        $0.host.lowercased() == hostWithoutLocal)
                     }
                     let matchingEntry = matchingEntries.first(where: { $0.connectionProtocol != nil })
                     ?? matchingEntries.first
@@ -2973,6 +3012,7 @@ struct SSHConnectionView: View {
         
         // Populate basic fields
         hostname = selection.hostname
+        selectTailnet(selection.historyEntry?.tailnet)
         if let user = selection.username {
             username = user
         }

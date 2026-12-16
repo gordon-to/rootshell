@@ -121,6 +121,7 @@ final class TrzszGoTransport: NSObject {
 
     /// Host address
     let host: String
+    private let tailnet: EmbeddedTailnetID?
 
     /// Port number
     let port: Int
@@ -666,6 +667,7 @@ final class TrzszGoTransport: NSObject {
     init(
         host: String,
         port: Int,
+        tailnet: EmbeddedTailnetID? = nil,
         serverInfo: TrzszServerInfo,
         mtu: Int = 0,
         connectTimeoutSec: Int? = nil,
@@ -680,6 +682,7 @@ final class TrzszGoTransport: NSObject {
         Self.nextSessionNumber += 1
         self.debugLabel = displayName.isEmpty ? "S\(num)" : "S\(num) \(displayName)"
         self.host = host
+        self.tailnet = tailnet
         self.port = port
         self.serverInfo = serverInfo
         self.mode = serverInfo.mode
@@ -730,6 +733,7 @@ final class TrzszGoTransport: NSObject {
         let params = TSSHTransportParams(
             host: host,
             port: port,
+            tailnet: tailnet,
             serverVersion: serverInfo.serverVersion,
             protoVersion: serverInfo.protoVersion ?? 0,
             mode: serverInfo.mode.rawValue,

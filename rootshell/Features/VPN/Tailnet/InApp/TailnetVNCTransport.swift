@@ -21,20 +21,25 @@ actor TailnetVNCTransport: RFBConnection {
     private nonisolated static let logger = Logger(subsystem: "com.rootshell", category: "TailnetVNCTransport")
 
     private let host: String
+    private let tailnet: EmbeddedTailnetID?
     private let port: UInt16
     private var channel: Channel?
     private var pipe: NIOChannelBytePipe?
     private var closed = false
     private var disconnectHandler: (@Sendable (VNCProtocolError) -> Void)?
 
-    init(host: String, port: UInt16) {
+    init(host: String, port: UInt16, tailnet: EmbeddedTailnetID? = nil) {
         self.host = host
+        self.tailnet = tailnet
         self.port = port
     }
 
     /// Opens the UDP media sockets High Performance mode asks for.
-    static let datagramProvider: VNCDatagramProvider = { host, remotePort, localPort in
-        try await TailnetGo.dialUDP(host: host, remotePort: Int(remotePort), localPort: Int(localPort))
+    nonisolated static func datagramProvider(tailnet: EmbeddedTailnetID? = nil) -> VNCDatagramProvider {
+        { host, remotePort, localPort in
+            if let tailnet { try await EmbeddedTailnets.shared.prepare(tailnet) }
+            return try await TailnetGo.dialUDP(host: host, remotePort: Int(remotePort), localPort: Int(localPort), profile: tailnet?.profile)
+        }
     }
 
     func connect() async throws {
@@ -42,7 +47,8 @@ actor TailnetVNCTransport: RFBConnection {
         guard channel == nil else { throw VNCProtocolError.ioError("Tailscale transport already connected") }
         let fd: Int32
         do {
-            fd = try await TailnetGo.dialTCP(host: host, port: Int(port), timeout: .seconds(20))
+            if let tailnet { try await EmbeddedTailnets.shared.prepare(tailnet) }
+            fd = try await TailnetGo.dialTCP(host: host, port: Int(port), timeout: .seconds(20), profile: tailnet?.profile)
         } catch {
             throw VNCProtocolError.ioError("Tailscale connect failed: \(error.localizedDescription)")
         }

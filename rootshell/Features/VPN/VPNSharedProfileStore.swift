@@ -601,19 +601,19 @@ nonisolated enum VPNDirectProfile {
 /// iOS extension and the in-app engine share it, so both modes are one device.
 /// This-device-only: node keys must not travel in backups.
 nonisolated enum TailnetKeychainState {
-    private static func baseQuery(_ key: String?) -> [String: Any] {
+    private static func baseQuery(_ key: String?, profile: UUID? = nil) -> [String: Any] {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: VPNTailnetProfile.keychainService,
-            kSecAttrAccessGroup as String: AppIdentifiers.keychainAccessGroup,
+            kSecAttrService as String: profile.map { "com.rootshell.tailnet.\($0.uuidString)" } ?? VPNTailnetProfile.keychainService,
         ]
+        if profile == nil { query[kSecAttrAccessGroup as String] = AppIdentifiers.keychainAccessGroup }
         if let key { query[kSecAttrAccount as String] = key }
         return query
     }
 
     /// Empty data for a missing key.
-    static func read(_ key: String) throws -> Data {
-        var query = baseQuery(key)
+    static func read(_ key: String, profile: UUID? = nil) throws -> Data {
+        var query = baseQuery(key, profile: profile)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: AnyObject?
@@ -625,8 +625,8 @@ nonisolated enum TailnetKeychainState {
         return (result as? Data) ?? Data()
     }
 
-    static func write(_ key: String, _ data: Data) throws {
-        let query = baseQuery(key)
+    static func write(_ key: String, _ data: Data, profile: UUID? = nil) throws {
+        let query = baseQuery(key, profile: profile)
         let update: [String: Any] = [kSecValueData as String: data]
         var status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
         if status == errSecItemNotFound {
@@ -658,8 +658,8 @@ nonisolated enum TailnetKeychainState {
         return state
     }
 
-    static func deleteAll() {
-        SecItemDelete(baseQuery(nil) as CFDictionary)
+    static func deleteAll(profile: UUID? = nil) {
+        SecItemDelete(baseQuery(nil, profile: profile) as CFDictionary)
     }
 }
 

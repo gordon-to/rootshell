@@ -3153,7 +3153,7 @@ extension Ghostty.TerminalView {
                 controller.startupResumeSocket = ssh.tmuxSocketForResume
                 controller.configuredResumeSocket = ssh.muxResumeTarget?.configuredTmuxSocket ?? ssh.tmuxSocketForResume
                 controller.connectionKey = TmuxGatewaySessionStore.connectionKey(
-                    host: ssh.host, port: ssh.port, username: ssh.username)
+                    host: ssh.identityHost, port: ssh.port, username: ssh.username)
             }
             if let pending = pendingTmuxSessionInfo {
                 pendingTmuxSessionInfo = nil

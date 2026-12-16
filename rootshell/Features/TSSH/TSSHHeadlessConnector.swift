@@ -71,6 +71,7 @@ enum TrzszHeadlessConnector {
             transport = try TrzszGoTransport(
                 host: connectionHost,
                 port: spawnResult.serverInfo.port,
+                tailnet: trzszConfig.sshConfig.tailnet,
                 serverInfo: spawnResult.serverInfo,
                 mtu: spawnResult.targetMTU,
                 connectTimeoutSec: trzszConfig.connectTimeoutSec,
